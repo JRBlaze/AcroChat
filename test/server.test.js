@@ -56,7 +56,13 @@ function fixture() {
     now: clock,
     schedule(callback, delay) {
       const handle = { unref() {} };
-      timers.set(handle, { callback, delay });
+      timers.set(handle, {
+        callback() {
+          timers.delete(handle);
+          callback();
+        },
+        delay,
+      });
       return handle;
     },
     cancel(handle) {
@@ -103,6 +109,11 @@ function fixture() {
     setPoll: (value) => { pollResult = value; },
     setConnect: (value) => { connectResult = value; },
   };
+}
+
+function activeTimer(timers) {
+  assert.equal(timers.size, 1);
+  return timers.values().next().value;
 }
 
 test('serves exactly the control room, overlay, local static assets and game state', async (t) => {
@@ -296,6 +307,118 @@ test('round directives reschedule the active timer and timeout advances only a d
   assert.equal([...timers.values()][0].delay, 8_000);
   await app.action({ action: 'reset' });
   assert.equal(timers.size, 0);
+});
+
+test('Twitch joins launch the countdown and round timers without any browser polling', async (t) => {
+  const { app, game, timers, setTime, sendChat } = fixture();
+  await listen(t, app);
+  assert.equal((await app.connect('fixture-token')).ok, true);
+  assert.equal((await app.action({ action: 'settings', settings: { autoStart: true } })).ok, true);
+  const join = (name) => sendChat({ name, text: '!join' });
+  join('alpha');
+  join('ALPHA');
+  assert.equal(timers.size, 0);
+
+  setTime(2_000);
+  join('beta');
+  const lobbyTimer = activeTimer(timers);
+  assert.equal(lobbyTimer.delay, 15_000);
+  setTime(5_000);
+  join('BETA');
+  join('gamma');
+  assert.equal(activeTimer(timers), lobbyTimer);
+
+  setTime(17_000);
+  lobbyTimer.callback();
+  assert.equal(game.state().phase, 'writing');
+  assert.equal(game.state().participants.length, 3);
+  const writingTimer = activeTimer(timers);
+  assert.equal(writingTimer.delay, 40_000);
+  sendChat({ name: 'alpha', text: '!acro Ants Bake Cakes' });
+
+  setTime(57_000);
+  writingTimer.callback();
+  assert.equal(game.state().phase, 'voting');
+  assert.equal(game.state().ballot.length, 1);
+  const votingTimer = activeTimer(timers);
+  assert.equal(votingTimer.delay, 25_000);
+  sendChat({ name: 'beta', text: '!vote 1' });
+
+  setTime(82_000);
+  votingTimer.callback();
+  assert.equal(game.state().phase, 'results');
+  assert.equal(game.state().ballot[0].votes, 1);
+  assert.equal(activeTimer(timers).delay, 8_000);
+});
+
+test('lobby settings replace or cancel countdowns and moderator controls still work', async (t) => {
+  const { app, game, timers, setTime, sendChat } = fixture();
+  await listen(t, app);
+  const configure = (settings) => app.action({ action: 'settings', settings });
+  const join = (name) => sendChat({ name, text: '!join' });
+  const moderate = (text) => sendChat({ name: 'moderator', text, privileged: true });
+  join('alpha');
+  join('beta');
+  assert.equal(timers.size, 0);
+
+  assert.equal((await configure({ autoStart: true, autoStartSeconds: 10 })).ok, true);
+  const initial = activeTimer(timers);
+  assert.equal(initial.delay, 10_000);
+  setTime(3_000);
+  assert.equal((await configure({ autoStartSeconds: 20 })).ok, true);
+  const rescheduled = activeTimer(timers);
+  assert.notEqual(rescheduled, initial);
+  assert.equal(rescheduled.delay, 20_000);
+  assert.equal((await configure({ autoStart: false })).ok, true);
+  assert.equal(timers.size, 0);
+
+  setTime(25_000);
+  assert.equal(game.state().phase, 'lobby');
+  assert.equal((await configure({ autoStart: true })).ok, true);
+  assert.equal(activeTimer(timers).delay, 20_000);
+  moderate('!acroreset');
+  assert.equal(timers.size, 0);
+  assert.equal(game.state().participants.length, 0);
+
+  join('alpha');
+  join('beta');
+  assert.equal(activeTimer(timers).delay, 20_000);
+  moderate('!acrostart');
+  assert.equal(game.state().phase, 'writing');
+  assert.equal(activeTimer(timers).delay, 40_000);
+});
+
+test('zero-delay launch runs once and a finished game stays idle until reset', async (t) => {
+  const { app, game, timers, setTime, sendChat } = fixture();
+  await listen(t, app);
+  assert.equal((await app.action({ action: 'settings', settings: { autoStart: true, autoStartSeconds: 0 } })).ok, true);
+  sendChat({ name: 'alpha', text: '!join' });
+  sendChat({ name: 'beta', text: '!join' });
+
+  let now = 1_000;
+  const fire = () => {
+    const { callback, delay } = activeTimer(timers);
+    now += delay;
+    setTime(now);
+    callback();
+  };
+  assert.equal(activeTimer(timers).delay, 1);
+  fire();
+  assert.equal(game.state().phase, 'writing');
+
+  for (let phases = 0; phases < 30 && timers.size; phases++) fire();
+  assert.equal(game.state().phase, 'finished');
+  assert.equal(timers.size, 0);
+  sendChat({ name: 'gamma', text: '!join' });
+  assert.equal(game.state().phase, 'finished');
+  assert.equal(timers.size, 0);
+
+  assert.equal((await app.action({ action: 'reset' })).ok, true);
+  assert.equal(game.state().phase, 'lobby');
+  assert.equal(timers.size, 0);
+  sendChat({ name: 'alpha', text: '!join' });
+  sendChat({ name: 'beta', text: '!join' });
+  assert.equal(activeTimer(timers).delay, 1);
 });
 
 test('local demo cancels pending Twitch approval and plays through the finale with sample entries and votes', async (t) => {

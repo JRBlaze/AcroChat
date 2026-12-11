@@ -60,7 +60,7 @@ AcroChat uses a read-only Twitch EventSub connection. It reads game commands and
 
 | Command | What it does |
 | --- | --- |
-| `!join` | Enter the lobby or join during the main rounds. The host can start once two people join. |
+| `!join` | Enter the lobby or join during the main rounds. Two players are enough to start a game. |
 | `!acro <phrase>` | During writing, submit one word per displayed letter, in order. Example for `M C S` with a space theme would be `!acro Martians Collect Souvenirs`. Send a revised phrase before time expires to replace the first one. |
 | `!vote <number>` | During voting, choose a numbered entry. You can vote as a spectator. A new valid vote replaces your previous choice. |
 | `!acrostart` | As the broadcaster or a moderator, open the first round. |
@@ -74,6 +74,14 @@ When a ballot has more than eight entries, the OBS view rotates through pages ev
 Each vote earns **2 points**. The most-voted entry gets **3 extra points**, with earlier submission breaking a tie. The fastest submission among entries with at least one vote gets **1 extra point**. The main rounds go from three letters to seven, adding one letter per round. Rankings use points, then round wins, votes, and join order. The top two players write for three finale rounds of four, five, and six letters. The audience votes during the finale. Finale scores start at zero. Finale points decide the winner, with finale round wins and votes breaking ties before the main-round ranking. A game with zero points finishes without a champion.
 
 Adjust the writing, voting, and results timers in the lobby. The defaults are 40, 25, and 8 seconds respectively. If viewers have stream delay, give them extra time to see the prompt and ballot before the phases close.
+
+## Auto-start while you’re away
+
+1. In the lobby, open **Round settings** and enable **Auto-start when two players join**.
+2. Set **Auto-start delay (seconds)** and save. The default delay is 15 seconds. Use any whole number from 0 to 300. A delay of 0 starts round one as soon as the second player joins.
+3. Keep AcroChat running and include its OBS Browser Source in the BRB scene so viewers can see the countdown, prompts, and scores.
+
+The countdown begins once two different players have joined. More players can join while it runs. Once the game starts, the round timers take it through the finale automatically. Open a new lobby to run another match. To start before the countdown ends, choose **Start game** or use `!acrostart` as the broadcaster or a moderator.
 
 ## Tests and credits
 

@@ -26,8 +26,12 @@ function put(element, html) {
 function prompt(game) {
   const { phase, category, entryCount, voterCount, champion } = game;
   switch (phase) {
-    case 'lobby':
-      return ['Ready to play?', 'The host can start the game once two players are in.', 'Type <code>!join</code> in chat'];
+    case 'lobby': {
+      const detail = game.deadline !== null ? 'You can still join before the countdown ends.'
+        : game.settings.autoStart ? 'The game starts automatically once two players are in.'
+          : 'The host can start the game once two players are in.';
+      return ['Ready to play?', detail, 'Type <code>!join</code> in chat'];
+    }
     case 'writing':
       return [category, 'Use one word for each letter, in order.',
         '<code>!acro YOUR PHRASE</code> · ' + entryCount + (entryCount === 1 ? ' entry' : ' entries')];
@@ -149,7 +153,8 @@ export function mount(document, { fetchImpl = globalThis.fetch, wait = setInterv
     document.body.dataset.phase = phase;
     ui.phase.textContent = PHASES[phase];
     ui.phase.dataset.phase = phase;
-    ui['round-label'].textContent = phase === 'lobby' ? 'Lobby open'
+    ui['round-label'].textContent = phase === 'lobby'
+      ? (game.deadline === null ? 'Lobby open' : 'Starting in')
       : (finale ? 'Finale' : 'Round') + ' ' + stage + ' / ' + totalStages;
     ui['stage-footer'].textContent = finale ? 'Finalists · ' + finalists.join(' vs ') : totalStages + ' regular rounds';
     const [headline, detail, hint] = prompt(game);
@@ -243,7 +248,11 @@ export function mount(document, { fetchImpl = globalThis.fetch, wait = setInterv
       const panel = byId(dialog);
       if (dialog === 'settings' && snapshot) {
         const form = panel.querySelector('form');
-        for (const [key, value] of Object.entries(snapshot.game.settings)) form.elements.namedItem(key).value = value;
+        for (const [key, value] of Object.entries(snapshot.game.settings)) {
+          const input = form.elements.namedItem(key);
+          if (input.type === 'checkbox') input.checked = value;
+          else input.value = value;
+        }
       }
       panel.showModal();
     } else if (action) {
@@ -259,7 +268,9 @@ export function mount(document, { fetchImpl = globalThis.fetch, wait = setInterv
     event.preventDefault();
     const values = Object.fromEntries(new document.defaultView.FormData(form));
     if (type === 'settings') {
-      const settings = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, Number(value)]));
+      const { autoStart, ...timers } = values;
+      const settings = Object.fromEntries(Object.entries(timers).map(([key, value]) => [key, Number(value)]));
+      settings.autoStart = autoStart === 'on';
       const reply = await dispatch({ action: type, settings });
       if (reply?.ok) ui.settings.close();
     } else {

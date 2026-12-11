@@ -91,7 +91,11 @@ async function view(t, { path = '/', names = [] } = {}) {
 
 async function fillAndSubmit({ select, Event }, type, fields) {
   const form = select(`form[data-form="${type}"]`);
-  for (const [name, value] of Object.entries(fields)) form.elements.namedItem(name).value = value;
+  for (const [name, value] of Object.entries(fields)) {
+    const input = form.elements.namedItem(name);
+    if (input.type === 'checkbox') input.checked = value;
+    else input.value = value;
+  }
   form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await setImmediate();
   return form;
@@ -142,6 +146,12 @@ test('the shipped game page has distinctly labeled and native host controls', ()
   assert.match(twitch.textContent, /broadcaster account/);
   assert.equal(twitch.querySelector('input, a[href*="dev.twitch.tv"]'), null);
   assert.equal(twitch.querySelector('[data-action="twitch-begin"]').textContent, 'Get Twitch sign-in code');
+  const autoStart = document.querySelector('input[name="autoStart"]');
+  assert.match(autoStart.labels[0].textContent, /Auto-start when two players join/);
+  assert.equal(getComputedStyle(autoStart.labels[0]).display, 'flex');
+  const delay = document.querySelector('input[name="autoStartSeconds"]');
+  assert.equal(delay.min, '0');
+  assert.equal(delay.max, '300');
   assert.ok(document.querySelector('script[src="/app.js"]'));
   dom.window.close();
 });
@@ -161,8 +171,12 @@ test('local simulator joins players, lobby settings persist, and host controls p
   select('[data-dialog="settings"]').click();
   assert.equal(select('#settings').open, true);
   assert.equal(select('[name="writingSeconds"]').value, '40');
+  assert.equal(select('[name="autoStart"]').checked, false);
+  assert.equal(select('[name="autoStartSeconds"]').value, '15');
   await fillAndSubmit(fixture, 'settings', { writingSeconds: 35, votingSeconds: 15, resultsSeconds: 3 });
-  assert.deepEqual(calls.at(-1), { action: 'settings', settings: { writingSeconds: 35, votingSeconds: 15, resultsSeconds: 3 } });
+  assert.deepEqual(calls.at(-1), {
+    action: 'settings', settings: { writingSeconds: 35, votingSeconds: 15, resultsSeconds: 3, autoStart: false, autoStartSeconds: 15 },
+  });
   assert.equal(game.state().settings.writingSeconds, 35);
 
   await fillAndSubmit(fixture, 'chat', { name: 'alpha', text: '!join' });
@@ -195,6 +209,53 @@ test('local simulator joins players, lobby settings persist, and host controls p
   await instance.dispatch({ action: 'demo' });
   assert.deepEqual(calls.at(-1), { action: 'demo' });
   assert.match(select('#connection').textContent, /demo/i);
+});
+
+test('the host and overlay show the auto-start countdown and hide it after the host turns it off', async (t) => {
+  const host = await view(t);
+  const overlay = await view(t, { path: '/overlay' });
+  overlay.mockGet(() => overlay.json(host.snapshot()));
+  const { select, calls } = host;
+
+  select('[data-dialog="settings"]').click();
+  await fillAndSubmit(host, 'settings', { autoStart: true, autoStartSeconds: 12 });
+  assert.equal(calls.at(-1).settings.autoStart, true);
+  assert.equal(calls.at(-1).settings.autoStartSeconds, 12);
+  assert.match(select('#prompt').textContent, /starts automatically once two players are in/i);
+  assert.equal(select('#clock').hidden, true);
+
+  await fillAndSubmit(host, 'chat', { name: 'alpha', text: '!join' });
+  await fillAndSubmit(host, 'chat', { name: 'beta', text: '!join' });
+  await overlay.instance.refresh();
+  for (const screen of [host, overlay]) {
+    assert.equal(screen.select('#phase').textContent, 'Lobby');
+    assert.equal(screen.select('#round-label').textContent, 'Starting in');
+    assert.equal(screen.select('#clock').hidden, false);
+    assert.equal(screen.select('#clock').textContent, '00:12');
+    assert.match(screen.select('#prompt').textContent, /still join before the countdown ends/i);
+    assert.match(screen.select('#phase-hint').textContent, /!join/);
+  }
+  assert.equal(select('#primary').disabled, false);
+  assert.equal(overlay.select('#primary'), null);
+
+  host.advanceTime(4_000);
+  overlay.advanceTime(4_000);
+  await Promise.all([host.tick(), overlay.tick()]);
+  await fillAndSubmit(host, 'chat', { name: 'late_guest', text: '!join' });
+  assert.match(select('#scores').textContent, /late_guest/);
+  assert.equal(select('#clock').textContent, '00:08');
+  assert.equal(overlay.select('#clock').textContent, '00:08');
+
+  select('[data-dialog="settings"]').click();
+  assert.equal(select('[name="autoStart"]').checked, true);
+  assert.equal(select('[name="autoStartSeconds"]').value, '12');
+  await fillAndSubmit(host, 'settings', { autoStart: false });
+  await overlay.instance.refresh();
+  assert.equal(calls.at(-1).settings.autoStart, false);
+  for (const screen of [host, overlay]) {
+    assert.equal(screen.select('#round-label').textContent, 'Lobby open');
+    assert.equal(screen.select('#clock').hidden, true);
+  }
 });
 
 test('an anonymous ballot is rendered as text, removals are reflected, and the results name authors', async (t) => {

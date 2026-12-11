@@ -164,6 +164,8 @@ summary { cursor: pointer; color: var(--muted); font-size: .78rem; }
 details form { margin-top: 9px; }
 label { display: grid; gap: 4px; margin-bottom: 10px; color: var(--muted); font-size: .85rem; }
 input { width: 100%; min-width: 0; border: 1px solid #514964; color: var(--paper); background: #151426; padding: 7px 8px; }
+.checkbox-row { display: flex; align-items: center; gap: 8px; }
+.checkbox-row input { width: auto; margin: 0; accent-color: var(--lime); }
 
 dialog { padding: 0; width: min(470px, calc(100% - 32px)); max-height: calc(100% - 32px); background: var(--panel); color: var(--paper); border: 1px solid #716786; box-shadow: 6px 6px #090816; }
 dialog::backdrop { background: #0b0a18ca; }

@@ -56,7 +56,7 @@ test('initial state is a lobby with a detached settings object', () => {
     ballotPageSize: 8,
     ballotPageSeconds: 7,
     champion: null,
-    settings: { writingSeconds: 40, votingSeconds: 25, resultsSeconds: 8 },
+    settings: { writingSeconds: 40, votingSeconds: 25, resultsSeconds: 8, autoStart: false, autoStartSeconds: 15 },
   });
   assert.ok(Number.isInteger(view.serverTime));
   view.settings.writingSeconds = 0;
@@ -73,6 +73,8 @@ test('timer changes are validated atomically in the lobby and survive a reset', 
   const invalid = [
     null, 4, [], { __unknown: 5 }, { writingSeconds: '15' },
     { writingSeconds: 30, votingSeconds: 4 }, { writingSeconds: 181 }, { resultsSeconds: 2.5 },
+    { autoStart: 'true' }, { autoStart: 1 }, { autoStartSeconds: -1 },
+    { autoStartSeconds: 301 }, { autoStartSeconds: 2.5 }, { autoStartSeconds: '15' },
   ];
   for (const settings of invalid) assert.equal(game.configure(settings).ok, false);
   assert.equal(game.state().settings.writingSeconds, 40);
@@ -82,10 +84,92 @@ test('timer changes are validated atomically in the lobby and survive a reset', 
   assert.equal(game.state().deadline, 15_000);
   assert.equal(game.configure({ resultsSeconds: 60 }).ok, false);
   assert.equal(game.reset().ok, true);
-  assert.deepEqual(game.state().settings, { writingSeconds: 5, votingSeconds: 120, resultsSeconds: 2 });
+  assert.deepEqual(game.state().settings, {
+    writingSeconds: 5, votingSeconds: 120, resultsSeconds: 2, autoStart: false, autoStartSeconds: 15,
+  });
   assert.equal(game.state().deadline, null);
   assert.equal(game.state().stage, 0);
   assert.deepEqual(game.state().participants, []);
+});
+
+test('auto-start arms on the second distinct lobby join and manual start ends the countdown', () => {
+  const { game, setTime } = fixture();
+  assert.equal(game.configure({ autoStart: true }).ok, true);
+  assert.equal(game.state().deadline, null);
+  assert.equal(game.join('Alpha').ok, true);
+  assert.equal(game.join('alpha').ok, true);
+  assert.equal(game.join('bad name').ok, false);
+  assert.equal(game.state().phaseStartedAt, null);
+  assert.equal(game.state().deadline, null);
+
+  setTime(14_000);
+  assert.equal(game.join('beta').ok, true);
+  assert.equal(game.state().phase, 'lobby');
+  assert.equal(game.state().stage, 0);
+  assert.equal(game.state().phaseStartedAt, 14_000);
+  assert.equal(game.state().deadline, 29_000);
+
+  setTime(16_000);
+  assert.equal(game.join('gamma').ok, true);
+  assert.equal(game.join('BETA').ok, true);
+  assert.equal(game.configure({ votingSeconds: 20 }).ok, true);
+  assert.equal(game.configure({ autoStart: true, autoStartSeconds: 15 }).ok, true);
+  assert.equal(game.advance().ok, false);
+  assert.equal(game.state().phaseStartedAt, 14_000);
+  assert.equal(game.state().deadline, 29_000);
+
+  setTime(18_000);
+  start(game);
+  assert.equal(game.state().phase, 'writing');
+  assert.equal(game.state().stage, 1);
+  assert.equal(game.state().phaseStartedAt, 18_000);
+  assert.equal(game.state().deadline, 58_000);
+  assert.equal(game.join('delta').ok, true);
+  assert.equal(game.state().deadline, 58_000);
+});
+
+test('auto-start can be enabled, rescheduled, and disabled atomically and survives a new lobby', () => {
+  const { game, setTime } = fixture('alpha', 'beta', 'gamma');
+  assert.equal(game.state().deadline, null);
+  setTime(12_000);
+  assert.equal(game.configure({ autoStart: true, autoStartSeconds: 30 }).ok, true);
+  assert.equal(game.state().phaseStartedAt, 12_000);
+  assert.equal(game.state().deadline, 42_000);
+
+  setTime(14_000);
+  assert.equal(game.configure({ autoStart: false, autoStartSeconds: 301 }).ok, false);
+  assert.equal(game.configure({ autoStartSeconds: 60, autoStart: 'false' }).ok, false);
+  assert.equal(game.state().settings.autoStart, true);
+  assert.equal(game.state().settings.autoStartSeconds, 30);
+  assert.equal(game.state().phaseStartedAt, 12_000);
+  assert.equal(game.state().deadline, 42_000);
+
+  assert.equal(game.configure({ autoStartSeconds: 0 }).ok, true);
+  assert.equal(game.state().phase, 'lobby');
+  assert.equal(game.state().phaseStartedAt, 14_000);
+  assert.equal(game.state().deadline, 14_000);
+  assert.equal(game.configure({ autoStart: false }).ok, true);
+  assert.equal(game.state().phaseStartedAt, null);
+  assert.equal(game.state().deadline, null);
+
+  setTime(20_000);
+  assert.equal(game.configure({ autoStartSeconds: 300 }).ok, true);
+  assert.equal(game.state().deadline, null);
+  assert.equal(game.configure({ autoStart: true }).ok, true);
+  assert.equal(game.state().phaseStartedAt, 20_000);
+  assert.equal(game.state().deadline, 320_000);
+
+  assert.equal(game.reset().ok, true);
+  assert.equal(game.state().settings.autoStart, true);
+  assert.equal(game.state().settings.autoStartSeconds, 300);
+  assert.equal(game.state().phaseStartedAt, null);
+  assert.equal(game.state().deadline, null);
+  assert.equal(game.join('alpha').ok, true);
+  assert.equal(game.state().deadline, null);
+  setTime(21_000);
+  assert.equal(game.join('beta').ok, true);
+  assert.equal(game.state().phaseStartedAt, 21_000);
+  assert.equal(game.state().deadline, 321_000);
 });
 
 test('players join case-insensitively with a cap and can enter a climb in progress', () => {

@@ -98,6 +98,9 @@
       <label>Writing seconds <input type="number" min="5" max="180" name="writingSeconds" required></label>
       <label>Voting seconds <input type="number" min="5" max="120" name="votingSeconds" required></label>
       <label>Results seconds <input type="number" min="2" max="60" name="resultsSeconds" required></label>
+      <label class="checkbox-row"><input type="checkbox" name="autoStart"> Auto-start when two players join</label>
+      <label>Auto-start delay (seconds) <input type="number" min="0" max="300" name="autoStartSeconds" aria-describedby="auto-start-help" required></label>
+      <p id="auto-start-help">Set the countdown to 0 to start immediately. Turn off auto-start to cancel a running countdown.</p>
       <button class="button button-primary full" type="submit">Save settings</button>
     </form>
   </dialog>
