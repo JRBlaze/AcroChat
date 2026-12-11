@@ -154,7 +154,7 @@ test('packaged startup isolates smoke user data and opens only approved links in
     'https://:password@www.twitch.tv/activate', 'https://www.twitch.tv:444/activate', HOME + 'api/state',
     'http://127.0.0.1:4173/overlay', 'https://www.twitch.tv/another-page',
   ]) assert.deepEqual(window.open({ url }), { action: 'deny' });
-  assert.deepEqual(launches, [OVERLAY, TWITCH_CODE, TWITCH_CONSOLE]);
+  assert.deepEqual(launches, [OVERLAY, TWITCH_CODE]);
 
   for (const type of ['will-navigate', 'will-redirect']) {
     const home = event(HOME);
@@ -164,9 +164,12 @@ test('packaged startup isolates smoke user data and opens only approved links in
     window.webContents.emit(type, away);
     assert.equal(away.prevented, true);
   }
-  assert.deepEqual(launches, [OVERLAY, TWITCH_CODE, TWITCH_CONSOLE, TWITCH_CODE]);
-  failLink(TWITCH_CONSOLE);
-  assert.deepEqual(window.open({ url: TWITCH_CONSOLE }), { action: 'deny' });
+  const consoleNavigation = event(TWITCH_CONSOLE);
+  window.webContents.emit('will-navigate', consoleNavigation);
+  assert.equal(consoleNavigation.prevented, true);
+  assert.deepEqual(launches, [OVERLAY, TWITCH_CODE, TWITCH_CODE]);
+  failLink(TWITCH_CODE);
+  assert.deepEqual(window.open({ url: TWITCH_CODE }), { action: 'deny' });
   await setImmediate();
   assert.match(errors.at(-1)[0], /browser/);
   app.quit();

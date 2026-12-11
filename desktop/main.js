@@ -6,7 +6,7 @@ import { start } from '../lib/server.js';
 
 const APP_ID = 'com.jrblaze.acrochat';
 const LOCAL_HOST = '127.0.0.1';
-const TWITCH_LINKS = new Set(['https://dev.twitch.tv/console/apps', 'https://www.twitch.tv/activate']);
+const TWITCH_ACTIVATION = 'https://www.twitch.tv/activate';
 
 export function launchDesktop(electron, {
   startServer = start,
@@ -73,7 +73,7 @@ export function launchDesktop(electron, {
       if (!URL.canParse(target)) return;
       const url = new URL(target);
       if (url.username || url.password) return;
-      if (url.href === overlay || TWITCH_LINKS.has(url.origin + url.pathname)) {
+      if (url.href === overlay || url.origin + url.pathname === TWITCH_ACTIVATION) {
         void shell.openExternal(url.href).catch(() => {
           dialog.showErrorBox('Could not open your browser', 'Open the link in your browser and try again.');
         });

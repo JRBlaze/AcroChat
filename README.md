@@ -44,10 +44,9 @@ $env:Path = 'C:\Program Files\nodejs;' + $env:Path
 
 ## Connect Twitch chat
 
-1. Sign in to the [Twitch Developer Console](https://dev.twitch.tv/console/apps) with a verified Twitch account and two-factor authentication enabled. Open **Applications → Register Your Application**.
-2. Enter a unique app name, set the OAuth Redirect URL to `http://localhost:3000`, choose **Game Integration**, and set **Client Type** to **Public**. Save the app, open **Manage**, and copy its **Client ID**. The redirect URL is a registration setting. The device code flow opens Twitch’s verification page.
-3. In the AcroChat control room, click **Connect Twitch**. Paste the Application Client ID and choose **Get Twitch sign-in code**.
-4. Open the Twitch activation link shown in AcroChat. Sign in to your broadcaster account, confirm the code, and authorize chat read access (`user:read:chat`). Return to the control room and wait for the connected status. [Twitch app registration](https://dev.twitch.tv/docs/authentication/register-app/) · [Device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow)
+1. In AcroChat, choose **Connect Twitch** and then **Get Twitch sign-in code**.
+2. Open the Twitch activation link. Sign in with the Twitch account you stream from, confirm the code and approve AcroChat’s read-only chat access.
+3. Return to AcroChat and wait for your channel name to appear. Your regular Twitch account is all you need. [Twitch device code flow](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/#device-code-grant-flow)
 
 AcroChat uses a read-only Twitch EventSub connection. It reads game commands and displays the prompts, ballot, and scores on the game board. Viewers play directly from their ordinary Twitch accounts. Twitch authorization lives in memory. Reconnect after restarting the server or if Twitch’s authorization expires or is revoked. AcroChat automatically reconnects after a network interruption. [Twitch EventSub chat reference](https://dev.twitch.tv/docs/eventsub/reference/chat#channel-chat-message)
 
@@ -79,5 +78,7 @@ Adjust the writing, voting, and results timers in the lobby. The defaults are 40
 ## Tests and credits
 
 Run `npm test` for the unit tests and `npm run coverage` for the 100% line, branch, and function coverage thresholds. GitHub Actions builds the packages on Windows, macOS, and Linux runners.
+
+If you distribute a separate app based on AcroChat, use your own Public Twitch registration. Set `TWITCH_CLIENT_ID` to test its Client ID locally and use that registration in your build. [Twitch app registration](https://dev.twitch.tv/docs/authentication/register-app/)
 
 See [Acrophobia’s history](HISTORY.md) for the original rules, chat and room features, and sources. Chela One is bundled under the [SIL Open Font License](public/chela-one-OFL.txt). [Chela One on Google Fonts](https://fonts.google.com/specimen/Chela+One?preview.script=Latn)

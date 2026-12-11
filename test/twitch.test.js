@@ -427,8 +427,11 @@ test('device authentication gives the host a public activation code and consumes
 
 test('device authorization handles invalid app settings, unexpected data, and network errors', async () => {
   const f = deviceFixture();
+  const unavailable = { ok: false, message: 'Twitch sign-in is unavailable. Try again later.' };
+  assert.deepEqual(await f.begin(undefined), unavailable);
+  assert.deepEqual(await f.begin('bad client!'), unavailable);
   f.queue({}, 400);
-  assert.match((await f.begin('client')).message, /Public/);
+  assert.deepEqual(await f.begin('client'), unavailable);
   for (const change of [{ device_code: undefined }, { user_code: '' }, { expires_in: 'test' }, { expires_in: 0 },
     { interval: '2' }, { interval: 0 }, { verification_uri: 'https://not-twitch.test/activate' }]) {
     f.queue({ ...device, ...change });

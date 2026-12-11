@@ -138,7 +138,10 @@ test('the shipped game page has distinctly labeled and native host controls', ()
   const start = document.querySelector('[data-action="start"]');
   assert.equal(start.textContent, 'Start game');
   assert.equal(start.disabled, true);
-  assert.equal(document.querySelector('[data-form="twitch-begin"] input').labels.length, 1);
+  const twitch = document.querySelector('#twitch');
+  assert.match(twitch.textContent, /broadcaster account/);
+  assert.equal(twitch.querySelector('input, a[href*="dev.twitch.tv"]'), null);
+  assert.equal(twitch.querySelector('[data-action="twitch-begin"]').textContent, 'Get Twitch sign-in code');
   assert.ok(document.querySelector('script[src="/app.js"]'));
   dom.window.close();
 });
@@ -297,11 +300,11 @@ test('the overlay cycles large ballots by number and prioritizes winning results
   assert.equal(numbers(host.select).length, names.length);
 });
 
-test('Twitch device authorization shows the code, polls, and updates the connection and buttons', async (t) => {
-  const fixture = await view(t);
-  const { select, calls, mockPost, setTwitch, json, advanceTime, tick, snapshot } = fixture;
+test('Twitch sign-in sends no credentials and shows the verification, connection, and disconnect controls', async (t) => {
+  const { select, calls, mockPost, setTwitch, json, advanceTime, tick, snapshot } = await view(t);
   select('#twitch-button').click();
   assert.equal(select('#twitch').open, true);
+  assert.equal(select('#twitch-sign-in').hidden, false);
   assert.equal(select('#device').hidden, true);
   let polls = 0;
   mockPost((packet) => {
@@ -327,11 +330,14 @@ test('Twitch device authorization shows the code, polls, and updates the connect
         assert.fail(`unexpected action: ${packet.action}`);
     }
   });
-  await fillAndSubmit(fixture, 'twitch-begin', { clientId: 'acrochat123' });
-  assert.deepEqual(calls.at(-1), { action: 'twitch-begin', clientId: 'acrochat123' });
+  select('[data-action="twitch-begin"]').click();
+  await setImmediate();
+  assert.deepEqual(calls.at(-1), { action: 'twitch-begin' });
+  assert.equal(select('#twitch-sign-in').hidden, true);
   assert.equal(select('#device').hidden, false);
   assert.equal(select('#device-code').textContent, 'ZIGG-1234');
   assert.equal(select('#device-link').href, 'https://www.twitch.tv/activate');
+  assert.match(select('#device').textContent, /signed in as the broadcaster/);
 
   await tick();
   assert.equal(polls, 0);
@@ -350,6 +356,7 @@ test('Twitch device authorization shows the code, polls, and updates the connect
   await setImmediate();
   assert.equal(calls.at(-1).action, 'twitch-disconnect');
   assert.equal(select('#disconnect').hidden, true);
+  assert.equal(select('#twitch-sign-in').hidden, false);
 });
 
 test('server or network failures are visible and polling can recover', async (t) => {
@@ -373,16 +380,19 @@ test('server or network failures are visible and polling can recover', async (t)
 });
 
 test('invalid Twitch authorization is visible without an activation link and can be retried', async (t) => {
-  const context = await view(t);
-  const { select, mockPost, json, instance } = context;
+  const { select, calls, mockPost, json } = await view(t);
   select('#twitch-button').click();
-  mockPost(() => json({ ok: false, message: 'Twitch rejected the Client ID.' }));
-  await fillAndSubmit(context, 'twitch-begin', { clientId: 'invalid' });
-  assert.match(select('#twitch-status').textContent, /Twitch rejected/);
+  mockPost(() => json({ ok: false, message: 'Twitch sign-in is temporarily unavailable.' }));
+  const signIn = select('[data-action="twitch-begin"]');
+  signIn.click();
+  await setImmediate();
+  assert.match(select('#twitch-status').textContent, /temporarily unavailable/);
   assert.equal(select('#device').hidden, true);
-  assert.equal(select('[data-form="twitch-begin"]').hidden, false);
+  assert.equal(select('#twitch-sign-in').hidden, false);
   mockPost(() => { throw new Error('network down'); });
-  await instance.dispatch({ action: 'twitch-begin', clientId: 'retry' });
+  signIn.click();
+  await setImmediate();
+  assert.deepEqual(calls, [{ action: 'twitch-begin' }, { action: 'twitch-begin' }]);
   assert.match(select('#twitch-status').textContent, /Could not reach/);
 });
 

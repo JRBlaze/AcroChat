@@ -226,6 +226,27 @@ test('Twitch messages honor roles and use the same command pipeline', async (t) 
   assert.equal(app.state().game.phase, 'lobby');
 });
 
+test('streamers start Twitch sign-in without supplying a Client ID', async (t) => {
+  const previousClientId = process.env.TWITCH_CLIENT_ID;
+  t.after(() => {
+    if (previousClientId === undefined) delete process.env.TWITCH_CLIENT_ID;
+    else process.env.TWITCH_CLIENT_ID = previousClientId;
+  });
+  delete process.env.TWITCH_CLIENT_ID;
+  const official = fixture();
+  const officialPort = await listen(t, official.app);
+  const activation = await post(officialPort, { action: 'twitch-begin' });
+  assert.equal(activation.ok, true);
+  assert.equal(activation.userCode, 'ABCD1234');
+  assert.deepEqual(official.calls.at(-1), ['begin', 'fj832t84w5osv8lq51vlmw6bs60r1s']);
+
+  process.env.TWITCH_CLIENT_ID = 'anotherPublicRegistration';
+  const custom = fixture();
+  const customPort = await listen(t, custom.app);
+  assert.equal((await post(customPort, { action: 'twitch-begin' })).ok, true);
+  assert.deepEqual(custom.calls.at(-1), ['begin', 'anotherPublicRegistration']);
+});
+
 test('device authorization only returns public details and can be cancelled or fail', async (t) => {
   const { app, setPoll, setConnect, calls } = fixture();
   const port = await listen(t, app);

@@ -94,7 +94,7 @@ export function mount(document, { fetchImpl = globalThis.fetch, wait = setInterv
   const ui = Object.fromEntries([
     'phase', 'round-label', 'clock', 'prompt', 'letters', 'phase-hint', 'ballot', 'stage-footer',
     'score-count', 'scores', 'connection', 'primary', 'twitch-button', 'demo-button', 'practice',
-    'notice', 'settings', 'twitch', 'twitch-status', 'device', 'device-code', 'device-link', 'disconnect',
+    'notice', 'settings', 'twitch-sign-in', 'twitch-status', 'device', 'device-code', 'device-link', 'disconnect',
   ].map(id => [id, byId(id)]));
   if (overlay) {
     document.body.classList.add('overlay');
@@ -130,8 +130,7 @@ export function mount(document, { fetchImpl = globalThis.fetch, wait = setInterv
     ui['twitch-button'].textContent = live ? 'Twitch connection' : 'Connect Twitch';
     ui['demo-button'].hidden = live || demo || game.phase !== 'lobby' || game.participants.length > 0;
     ui.practice.hidden = live;
-    const authForm = ui.twitch.querySelector('form');
-    authForm.hidden = live || Boolean(activation);
+    ui['twitch-sign-in'].hidden = live || Boolean(activation);
     ui.disconnect.hidden = !live && !activation;
     ui.device.hidden = !activation;
     if (activation) {

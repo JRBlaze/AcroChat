@@ -105,13 +105,12 @@
     <header class="panel-top"><h2 id="twitch-heading">Twitch connection</h2><button class="close" type="button" data-close aria-label="Close Twitch setup">×</button></header>
     <div class="dialog-content">
       <p id="twitch-status" role="status"></p>
-      <form data-form="twitch-begin">
-        <p>Register a public app in the <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">Twitch Developer Console</a>. Sign in as the streamer when Twitch asks you to approve chat access.</p>
-        <label>Application client ID <input name="clientId" required maxlength="80" autocomplete="off" spellcheck="false"></label>
-        <button class="button button-primary full" type="submit">Get Twitch sign-in code</button>
-      </form>
+      <div id="twitch-sign-in">
+        <p>Connect the broadcaster account that owns the channel where you want to play.</p>
+        <button class="button button-primary full" type="button" data-action="twitch-begin">Get Twitch sign-in code</button>
+      </div>
       <div class="device" id="device" hidden>
-        <p>Open Twitch and enter this code.</p>
+        <p>Open Twitch, check that you’re signed in as the broadcaster, then enter this code and approve chat access.</p>
         <output id="device-code"></output>
         <a class="button button-primary full" id="device-link" target="_blank" rel="noopener">Open Twitch activation ↗</a>
       </div>
