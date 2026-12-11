@@ -1,0 +1,50 @@
+appId: com.jrblaze.acrochat
+productName: AcroChat
+asar: true
+npmRebuild: false
+
+directories:
+  output: dist
+  buildResources: build
+
+files:
+  - desktop/**/*
+  - lib/**/*
+  - public/**/*
+  - package.json
+
+extraResources:
+  - from: build/icon.png
+    to: icon.png
+
+win:
+  target: nsis
+  icon: build/icon.png
+  artifactName: '${productName}-${version}-windows-${arch}-setup.${ext}'
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  runAfterFinish: false
+
+mac:
+  target: dmg
+  icon: build/icon.png
+  category: public.app-category.games
+  artifactName: '${productName}-${version}-macos-${arch}.${ext}'
+  identity: '-'
+  hardenedRuntime: false
+  notarize: false
+
+linux:
+  target:
+    - AppImage
+    - deb
+  icon: build/icon.png
+  category: Game
+  executableName: acrochat
+  artifactName: '${productName}-${version}-linux-${arch}.${ext}'
+
+toolsets:
+  appimage: '1.0.3'

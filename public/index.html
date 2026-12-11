@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101021">
+  <title>AcroChat Arcade</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <a class="brand" href="/" aria-label="AcroChat control room"><span class="brand-icon" aria-hidden="true"></span>AcroChat<span class="brand-stop">.</span></a>
+      <nav class="host-only" aria-label="Main">
+        <a class="nav-current" href="/" aria-current="page">Game room</a>
+        <button type="button" data-dialog="help">How to play</button>
+      </nav>
+      <span class="connection" id="connection">Connecting</span>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="intro">
+      <div><p class="caption intro-caption">Twitch chat arcade</p><h1>Game room</h1></div>
+      <a class="button button-secondary host-only" href="/overlay" target="_blank" rel="noopener">↗ Stream overlay</a>
+    </div>
+    <div class="cabinet">
+      <div class="main-column">
+        <section class="panel game-board" aria-labelledby="game-heading">
+          <header class="panel-top">
+            <h2 id="game-heading"><span class="icon" aria-hidden="true">◆</span> Game board</h2>
+            <span class="phase-tag" id="phase">Loading</span>
+          </header>
+          <div class="stage">
+            <div class="round-line"><span id="round-label" class="caption">LOBBY</span><time id="clock" class="clock" hidden></time></div>
+            <div id="prompt" aria-live="polite"><h3>Loading the game room…</h3></div>
+            <div class="letter-rack" id="letters" aria-label="Prompt initials" hidden></div>
+            <div id="phase-hint"></div>
+          </div>
+          <div class="ballot-area" id="ballot" hidden></div>
+          <footer class="board-footer"><span id="stage-footer">5 regular rounds</span><span>Finale · 2 players</span></footer>
+        </section>
+        <section class="panel commands" aria-labelledby="commands-heading">
+          <header class="panel-top"><h2 id="commands-heading"><span class="icon" aria-hidden="true">›_</span> Chat commands</h2><span class="caption">Type in Twitch chat</span></header>
+          <div class="command-grid">
+            <div><code>!join</code><span>Enter the game</span></div>
+            <div><code>!acro YOUR PHRASE</code><span>Submit an answer</span></div>
+            <div><code>!vote NUMBER</code><span>Pick a favorite</span></div>
+          </div>
+        </section>
+      </div>
+      <aside class="side-column">
+        <section class="panel scoreboard" aria-labelledby="scores-heading">
+          <header class="panel-top"><h2 id="scores-heading"><span class="icon" aria-hidden="true">★</span> Leaderboard</h2><span class="caption" id="score-count">0 players</span></header>
+          <div id="scores" class="scores"><p class="score-empty">Waiting for players.</p></div>
+        </section>
+        <section class="panel host-only" aria-labelledby="host-heading">
+          <header class="panel-top"><h2 id="host-heading"><span class="icon" aria-hidden="true">◉</span> Host controls</h2></header>
+          <div class="host-content">
+            <button class="button button-primary full" id="primary" type="button" data-action="start" disabled>Start game</button>
+            <div class="host-row">
+              <button class="button button-secondary" type="button" data-dialog="settings">Round settings</button>
+              <button class="button button-secondary" type="button" data-action="reset">New lobby</button>
+            </div>
+            <p id="notice" class="notice" role="status"></p>
+            <button class="button button-twitch full" type="button" data-dialog="twitch" id="twitch-button">Connect Twitch</button>
+            <button class="button button-quiet full" type="button" data-action="demo" id="demo-button">▶ Play a local demo</button>
+            <details id="practice">
+              <summary>Local chat simulator</summary>
+              <form data-form="chat">
+                <label>Player name <input name="name" required maxlength="25" autocomplete="off" placeholder="pixel_guest"></label>
+                <label>Chat command <input name="text" required maxlength="300" autocomplete="off" placeholder="!join"></label>
+                <button class="button button-secondary full" type="submit">Send locally</button>
+              </form>
+            </details>
+          </div>
+        </section>
+      </aside>
+    </div>
+    <footer class="site-footer"><span>ACROCHAT ARCADE</span><span>Made for Twitch chat</span></footer>
+  </main>
+  <dialog id="help" aria-labelledby="help-heading">
+    <header class="panel-top"><h2 id="help-heading">How to play</h2><button class="close" type="button" data-close aria-label="Close help">×</button></header>
+    <div class="dialog-content">
+      <ol>
+        <li>Type <code>!join</code> in chat. The host can start with two players.</li>
+        <li>Write one word for each letter, in order. For T P G, send <code>!acro Tiny Penguins Groove</code>.</li>
+        <li>Vote for another answer with <code>!vote 2</code>. You can vote even if you skipped writing.</li>
+        <li>Play five regular rounds, with three initials in the first round and seven in the last. The top two write in a three-round finale while chat votes.</li>
+      </ol>
+      <p>The board hides author names until the reveal. Twitch chat messages stay visible in chat.</p>
+    </div>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settings-heading">
+    <header class="panel-top"><h2 id="settings-heading">Round settings</h2><button class="close" type="button" data-close aria-label="Close settings">×</button></header>
+    <form class="dialog-content" data-form="settings">
+      <p>Timings can be set in the lobby.</p>
+      <label>Writing seconds <input type="number" min="5" max="180" name="writingSeconds" required></label>
+      <label>Voting seconds <input type="number" min="5" max="120" name="votingSeconds" required></label>
+      <label>Results seconds <input type="number" min="2" max="60" name="resultsSeconds" required></label>
+      <button class="button button-primary full" type="submit">Save settings</button>
+    </form>
+  </dialog>
+  <dialog id="twitch" aria-labelledby="twitch-heading">
+    <header class="panel-top"><h2 id="twitch-heading">Twitch connection</h2><button class="close" type="button" data-close aria-label="Close Twitch setup">×</button></header>
+    <div class="dialog-content">
+      <p id="twitch-status" role="status"></p>
+      <form data-form="twitch-begin">
+        <p>Register a public app in the <a href="https://dev.twitch.tv/console/apps" target="_blank" rel="noopener">Twitch Developer Console</a>. Sign in as the streamer when Twitch asks you to approve chat access.</p>
+        <label>Application client ID <input name="clientId" required maxlength="80" autocomplete="off" spellcheck="false"></label>
+        <button class="button button-primary full" type="submit">Get Twitch sign-in code</button>
+      </form>
+      <div class="device" id="device" hidden>
+        <p>Open Twitch and enter this code.</p>
+        <output id="device-code"></output>
+        <a class="button button-primary full" id="device-link" target="_blank" rel="noopener">Open Twitch activation ↗</a>
+      </div>
+      <button class="button button-secondary full" type="button" data-action="twitch-disconnect" id="disconnect" hidden>Disconnect</button>
+    </div>
+  </dialog>
+</body>
+</html>

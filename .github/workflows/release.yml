@@ -1,0 +1,140 @@
+name: Build desktop installers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            runner: windows-2025
+            platform: win
+            artifact: acrochat-windows-x64
+            arch: x64
+            files: dist/AcroChat-*-windows-x64-setup.exe
+          - name: macOS Intel
+            runner: macos-15-intel
+            platform: mac
+            artifact: acrochat-macos-x64
+            arch: x64
+            files: dist/AcroChat-*-macos-x64.dmg
+          - name: macOS Apple Silicon
+            runner: macos-15
+            platform: mac
+            artifact: acrochat-macos-arm64
+            arch: arm64
+            files: dist/AcroChat-*-macos-arm64.dmg
+          - name: Linux x64
+            runner: ubuntu-24.04
+            platform: linux
+            artifact: acrochat-linux-x64
+            arch: x64
+            appimageArch: x86_64
+            debArch: amd64
+            files: |
+              dist/AcroChat-*-linux-x86_64.AppImage
+              dist/AcroChat-*-linux-amd64.deb
+          - name: Linux ARM64
+            runner: ubuntu-24.04-arm
+            platform: linux
+            artifact: acrochat-linux-arm64
+            arch: arm64
+            appimageArch: arm64
+            debArch: arm64
+            files: |
+              dist/AcroChat-*-linux-arm64.AppImage
+              dist/AcroChat-*-linux-arm64.deb
+    env:
+      PACKAGE_PLATFORM: ${{ matrix.platform }}
+      PACKAGE_ARCH: ${{ matrix.arch }}
+      SMOKE_SCRIPT: >-
+        import { smokeExecutable } from './.github/scripts/smoke.mjs';
+        await smokeExecutable(process.argv.slice(1));
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Run tests with full coverage
+        run: npm run coverage
+      - name: Build installer packages
+        shell: bash
+        run: npx --no-install electron-builder --config electron-builder.yml "--$PACKAGE_PLATFORM" "--$PACKAGE_ARCH" --publish never
+
+      - name: Install and run the NSIS package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $target = Join-Path $env:RUNNER_TEMP AcroChatSmokeInstall
+          $installer = Join-Path (Get-Location) "dist/AcroChat-$version-windows-x64-setup.exe"
+          $process = Start-Process -FilePath $installer -ArgumentList '/S', "/D=$target" -WindowStyle Hidden -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "NSIS installer failed with exit code $($process.ExitCode)" }
+          node --input-type=module -e $env:SMOKE_SCRIPT -- (Join-Path $target AcroChat.exe)
+
+      - name: Mount the DMG and run the packaged app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          mount=$(mktemp -d "$RUNNER_TEMP/acrochat-dmg-XXXXXX")
+          hdiutil attach "dist/AcroChat-$version-macos-$PACKAGE_ARCH.dmg" -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"' EXIT
+          executable="$mount/AcroChat.app/Contents/MacOS/AcroChat"
+          test "$(lipo -archs "$executable")" = "$(uname -m)"
+          codesign --verify --deep --strict "$mount/AcroChat.app"
+          node --input-type=module -e "$SMOKE_SCRIPT" -- "$executable"
+
+      - name: Install Linux smoke test dependencies
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgtk-3-0t64 libasound2t64 libnss3
+
+      - name: Extract and run the AppImage and Debian packages
+        if: runner.os == 'Linux'
+        shell: bash
+        env:
+          APPIMAGE_ARCH: ${{ matrix.appimageArch }}
+          DEB_ARCH: ${{ matrix.debArch }}
+        run: |
+          version=$(node -p 'require("./package.json").version')
+          appimage="$PWD/dist/AcroChat-$version-linux-$APPIMAGE_ARCH.AppImage"
+          deb="$PWD/dist/AcroChat-$version-linux-$DEB_ARCH.deb"
+          appimage_dir=$(mktemp -d "$RUNNER_TEMP/acrochat-appimage-XXXXXX")
+          deb_dir=$(mktemp -d "$RUNNER_TEMP/acrochat-deb-XXXXXX")
+          chmod +x "$appimage"
+          (cd "$appimage_dir" && "$appimage" --appimage-extract >/dev/null)
+          test "$(dpkg-deb --field "$deb" Architecture)" = "$DEB_ARCH"
+          dpkg-deb --extract "$deb" "$deb_dir"
+          xvfb-run -a node --input-type=module -e "$SMOKE_SCRIPT" -- "$appimage_dir/squashfs-root/AppRun" --no-sandbox
+          xvfb-run -a node --input-type=module -e "$SMOKE_SCRIPT" -- "$deb_dir/opt/AcroChat/acrochat" --no-sandbox
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

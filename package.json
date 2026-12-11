@@ -1,0 +1,25 @@
+{
+  "name": "acrochat",
+  "version": "1.0.0",
+  "description": "A desktop acronym party game for Twitch chat and OBS.",
+  "author": { "name": "JRBlaze", "email": "40746670+JRBlaze@users.noreply.github.com" },
+  "homepage": "https://github.com/JRBlaze/AcroChat",
+  "repository": { "type": "git", "url": "https://github.com/JRBlaze/AcroChat.git" },
+  "private": true,
+  "type": "module",
+  "main": "desktop/main.js",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --input-type=module -e \"import { start } from './lib/server.js'; await start()\"",
+    "desktop": "electron .",
+    "package": "electron-builder --publish never",
+    "test": "node --test",
+    "coverage": "node --test --experimental-test-coverage --test-coverage-include=lib/*.js --test-coverage-include=public/*.js --test-coverage-include=desktop/*.js --test-coverage-include=.github/scripts/*.mjs --test-coverage-lines=100 --test-coverage-branches=100 --test-coverage-functions=100"
+  },
+  "devDependencies": {
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "jsdom": "^26.1.0",
+    "yaml": "2.9.1"
+  }
+}
