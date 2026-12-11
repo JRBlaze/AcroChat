@@ -92,17 +92,21 @@ jobs:
           if ($process.ExitCode -ne 0) { throw "NSIS installer failed with exit code $($process.ExitCode)" }
           node --input-type=module -e $env:SMOKE_SCRIPT -- (Join-Path $target AcroChat.exe)
 
-      - name: Mount the DMG and run the packaged app
+      - name: Install from the DMG and run the packaged app
         if: runner.os == 'macOS'
         shell: bash
         run: |
           version=$(node -p 'require("./package.json").version')
           mount=$(mktemp -d "$RUNNER_TEMP/acrochat-dmg-XXXXXX")
+          install=$(mktemp -d "$RUNNER_TEMP/acrochat-mac-install-XXXXXX")
           hdiutil attach "dist/AcroChat-$version-macos-$PACKAGE_ARCH.dmg" -nobrowse -readonly -mountpoint "$mount"
           trap 'hdiutil detach "$mount"' EXIT
-          executable="$mount/AcroChat.app/Contents/MacOS/AcroChat"
+          ditto "$mount/AcroChat.app" "$install/AcroChat.app"
+          hdiutil detach "$mount"
+          trap - EXIT
+          executable="$install/AcroChat.app/Contents/MacOS/AcroChat"
           test "$(lipo -archs "$executable")" = "$(uname -m)"
-          codesign --verify --deep --strict "$mount/AcroChat.app"
+          codesign --verify --deep --strict "$install/AcroChat.app"
           node --input-type=module -e "$SMOKE_SCRIPT" -- "$executable"
 
       - name: Install Linux smoke test dependencies

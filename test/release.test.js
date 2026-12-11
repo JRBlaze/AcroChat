@@ -62,7 +62,7 @@ test('the release matrix gates native builds on coverage and uploads only smoke-
   const smoke = steps.filter(({ run }) => run?.includes('SMOKE_SCRIPT'));
   assert.deepEqual(smoke.map(step => step.if), ["runner.os == 'Windows'", "runner.os == 'macOS'", "runner.os == 'Linux'"]);
   assert.match(smoke[0].run, /Start-Process.+ '\/S'/);
-  assert.match(smoke[1].run, /hdiutil attach/);
+  assert.match(smoke[1].run, /hdiutil attach[\s\S]*ditto "\$mount\/AcroChat\.app" "\$install\/AcroChat\.app"\nhdiutil detach "\$mount"[\s\S]*codesign --verify --deep --strict "\$install\/AcroChat\.app"[\s\S]*node --input-type=module/);
   assert.match(smoke[2].run, /--appimage-extract/);
   assert.match(smoke[2].run, /dpkg-deb --extract/);
   assert.equal(steps.at(-1), actions.at(-1));
