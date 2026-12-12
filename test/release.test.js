@@ -27,6 +27,25 @@ test('desktop installers bundle the game and icon and select per-platform format
   assert.equal(config.linux.executableName, 'acrochat');
 });
 
+test('Windows setup preserves shortcuts on manual upgrades and offers a directory choice for fresh installs', async () => {
+  const { nsis } = await readYaml('../electron-builder.yml');
+  // Electron-builder enables KeepShortcuts for manual setup when its directory override is off.
+  assert.equal(nsis.allowToChangeInstallationDirectory, false);
+  assert.equal(nsis.include, 'build/installer.nsh');
+  const script = await readFile(new URL(`../${nsis.include}`, import.meta.url), 'utf8');
+  assert.match(script, /!macro customPageAfterChangeDir\b[\s\S]*!define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryForUpgrade\s+!insertmacro MUI_PAGE_DIRECTORY/);
+  assert.match(script, /Function SkipDirectoryForUpgrade\s+ReadRegStr \$0 SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}" InstallLocation\s+\$\{If\} \$0 != ""\s+StrCpy \$INSTDIR \$0\s+Abort/);
+  assert.match(script, /Function PrepareFreshInstallDirectory\s+ReadRegStr \$0 SHELL_CONTEXT "\$\{INSTALL_REGISTRY_KEY\}" InstallLocation\s+\$\{If\} \$0 == ""[\s\S]*StrCpy \$INSTDIR "\$INSTDIR\\\$\{APP_FILENAME\}"/);
+  assert.match(script, /!define MUI_PAGE_CUSTOMFUNCTION_PRE PrepareFreshInstallDirectory/);
+});
+
+test('installer version metadata matches the locked package version', async () => {
+  const [manifest, lock] = await Promise.all(['../package.json', '../package-lock.json'].map(async (path) =>
+    JSON.parse(await readFile(new URL(path, import.meta.url), 'utf8'))));
+  assert.equal(manifest.version, lock.version);
+  assert.equal(manifest.version, lock.packages[''].version);
+});
+
 test('the release matrix gates native builds on coverage and uploads only smoke-tested packages', async () => {
   const workflow = await readYaml('../.github/workflows/release.yml');
   assert.deepEqual(workflow.on.push.branches, ['main']);

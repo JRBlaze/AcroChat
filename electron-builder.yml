@@ -25,7 +25,9 @@ win:
 nsis:
   oneClick: false
   perMachine: false
-  allowToChangeInstallationDirectory: true
+  # The stock directory page disables shortcut preservation for manual upgrades.
+  allowToChangeInstallationDirectory: false
+  include: build/installer.nsh
   runAfterFinish: false
 
 mac:
