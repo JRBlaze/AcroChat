@@ -17,6 +17,15 @@ The Windows installer is unsigned. The macOS app is distributed without Apple De
 
 Keep the desktop app running while you use its [OBS board](http://127.0.0.1:4173/overlay). **Play a local demo** lets you try the game before connecting Twitch. Players use Twitch chat from their usual accounts.
 
+### Update AcroChat
+
+In the desktop app, choose **Help → Check for Updates…**. When a new version is available, choose **Download and Install**. AcroChat downloads the package for your system and verifies its SHA-256 checksum. Finish any active game before updating and reconnect Twitch after reopening AcroChat.
+
+- **Windows** opens the installer. Follow its steps to update your current installation and keep your taskbar pin.
+- **macOS** opens the disk image. Drag AcroChat into Applications and choose **Replace**.
+- **Linux AppImage** replaces your current AppImage at its existing path. Close and reopen AcroChat to use the new version.
+- **Linux `.deb`** opens your system’s package installer. If your desktop has no package installer, AcroChat shows the downloaded `.deb` in its folder.
+
 ### Run from source
 
 Install Node.js 22 or later. Open a terminal in the AcroChat folder and run:

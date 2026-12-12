@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -21,10 +22,14 @@ function fixture({ lock = true, isPackaged = false, startError, closeError, read
   const windows = [];
   const errors = [];
   const launches = [];
+  const updateDialogs = [];
+  const dialogResponses = [];
   const quitting = [];
+  let menu;
   const app = new EventEmitter();
   Object.assign(app, {
     isPackaged,
+    getVersion() { return '1.1.1'; },
     requestSingleInstanceLock() { calls.push(['lock']); return lock; },
     setAppUserModelId(id) { calls.push(['appId', id]); },
     setPath(key, path) { calls.push(['setPath', key, path]); },
@@ -40,8 +45,19 @@ function fixture({ lock = true, isPackaged = false, startError, closeError, read
   let failedLoad;
   const runtime = {
     app,
-    dialog: { showErrorBox: (...error) => errors.push(error) },
+    dialog: {
+      showErrorBox: (...error) => errors.push(error),
+      async showMessageBox(...args) {
+        updateDialogs.push(args.at(-1));
+        return { response: dialogResponses.shift() ?? 0 };
+      },
+    },
+    Menu: {
+      buildFromTemplate(template) { return template; },
+      setApplicationMenu(template) { menu = template; },
+    },
     shell: {
+      async openPath(path) { launches.push(path); return ''; },
       async openExternal(url) {
         launches.push(url);
         if (failedLink === url) throw new Error('No browser');
@@ -65,6 +81,8 @@ function fixture({ lock = true, isPackaged = false, startError, closeError, read
       restore() { this.minimized = false; calls.push(['restore']); }
       focus() { calls.push(['focus']); }
       show() { calls.push(['show']); }
+      setProgressBar(progress) { calls.push(['progress', progress]); }
+      isDestroyed() { return false; }
 
       async loadURL(url) {
         calls.push(['load', url]);
@@ -96,6 +114,7 @@ function fixture({ lock = true, isPackaged = false, startError, closeError, read
 
   return {
     app, launch, calls, errors, launches, windows, quitting,
+    updateDialogs, dialogResponses, getMenu: () => menu,
     failLink: (url) => { failedLink = url; },
     failLoad: () => { failedLoad = true; },
   };
@@ -246,4 +265,39 @@ test('a quit during startup waits for the result and never creates a late window
     assert.deepEqual(calls.filter(([name]) => name === 'close'), startError ? [] : [['close']]);
     assert.deepEqual(quitting.map(({ prevented }) => prevented), [true, false]);
   }
+});
+
+test('the packaged Windows menu installs updates and shuts down the game through its normal quit handler', async (t) => {
+  const directory = mkdtempSync(join(tmpdir(), 'acrochat-update-menu-'));
+  t.after(() => rmSync(directory, { recursive: true }));
+  const path = join(directory, 'AcroChat-1.2.0-windows-x64-setup.exe');
+  const binary = 'test installer';
+  writeFileSync(path, binary);
+  const update = { name: basename(path), version: '1.2.0', packageType: 'nsis' };
+  const { launch, windows, launches, updateDialogs, dialogResponses, getMenu, quitting, calls } = fixture({ isPackaged: true });
+  await launch({
+    platform: 'win32',
+    arch: 'x64',
+    resourcesPath: directory,
+    createUpdater(options) {
+      assert.deepEqual(options, { version: '1.1.1', platform: 'win32', arch: 'x64', packageType: 'nsis' });
+      return {
+        async check() { return update; },
+        async prepare(selected) {
+          assert.equal(selected, update);
+          return { ...update, path, size: binary.length, sha256: createHash('sha256').update(binary).digest('hex') };
+        },
+      };
+    },
+  });
+  assert.equal(windows[0].options.autoHideMenuBar, false);
+  const help = getMenu().find(item => item.role === 'help' || item.label === 'Help');
+  const action = help.submenu.find(item => item.label.startsWith('Check for Updates'));
+  dialogResponses.push(0);
+  await action.click(action);
+  await setImmediate();
+  assert.ok(updateDialogs.some(dialog => /1\.2\.0/.test(dialog.message + dialog.detail)));
+  assert.deepEqual(launches, [path]);
+  assert.deepEqual(quitting.map(({ prevented }) => prevented), [true, false]);
+  assert.deepEqual(calls.filter(([name]) => name === 'close'), [['close']]);
 });

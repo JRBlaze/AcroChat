@@ -1,6 +1,6 @@
 {
   "name": "acrochat",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "A desktop acronym party game for Twitch chat and OBS.",
   "author": { "name": "JRBlaze", "email": "40746670+JRBlaze@users.noreply.github.com" },
   "homepage": "https://github.com/JRBlaze/AcroChat",

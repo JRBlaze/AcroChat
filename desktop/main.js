@@ -3,6 +3,9 @@ import { createRequire } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { start } from '../lib/server.js';
+import { desktopPackage, installDesktopUpdate } from './update-platform.js';
+import { createUpdateService } from './update-service.js';
+import { installUpdateMenu } from './update-ui.js';
 
 const APP_ID = 'com.jrblaze.acrochat';
 const LOCAL_HOST = '127.0.0.1';
@@ -10,13 +13,16 @@ const TWITCH_ACTIVATION = 'https://www.twitch.tv/activate';
 
 export function launchDesktop(electron, {
   startServer = start,
+  createUpdater = createUpdateService,
   env = process.env,
   platform = process.platform,
+  arch = process.arch,
   resourcesPath = process.resourcesPath,
 } = {}) {
   const { app, BrowserWindow, dialog, shell } = electron;
   if (!app) return;
 
+  const packageType = app.isPackaged && desktopPackage({ platform, arch, env, resourcesPath });
   const port = env.PORT ?? 4173;
   let server;
   let window;
@@ -64,7 +70,7 @@ export function launchDesktop(electron, {
       minHeight: 540,
       icon,
       backgroundColor: '#151226',
-      autoHideMenuBar: true,
+      autoHideMenuBar: !packageType,
       show: false,
       webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false },
     });
@@ -127,7 +133,17 @@ export function launchDesktop(electron, {
 
   ready = app.whenReady().then(async () => {
     server = await startServer({ port });
-    if (!quitting) await openWindow();
+    if (quitting) return;
+    if (packageType) {
+      const version = app.getVersion();
+      const { check, prepare } = createUpdater({ version, platform, arch, packageType });
+      installUpdateMenu(electron, {
+        platform, version, check, prepare,
+        install: (update) => installDesktopUpdate(electron, update, { appImage: env.APPIMAGE }),
+        getWindow: () => window,
+      });
+    }
+    await openWindow();
   }).catch(startupFailed);
   return ready;
 }
