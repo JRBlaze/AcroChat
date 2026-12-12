@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { once } from 'node:events';
 import { test } from 'node:test';
+import manifest from '../package.json' with { type: 'json' };
 import { createGame } from '../lib/game.js';
 import { createAcroServer, start } from '../lib/server.js';
 
@@ -149,6 +150,14 @@ test('serves exactly the control room, overlay, local static assets and game sta
   assert.equal((await request(port, '/package.json')).status, 404);
   assert.ok((await request(port, '/api/state', { method: 'PUT' })).status >= 400);
   assert.ok((await request(port, '/api/action')).status >= 400);
+});
+
+test('the control room footer displays the package version and the OBS overlay omits it', async (t) => {
+  const port = await listen(t, fixture().app);
+  const [controlRoom, overlay] = await Promise.all([request(port, '/'), request(port, '/overlay')]);
+  const label = '<span id="app-version">Version ' + manifest.version + '</span>';
+  assert.ok(controlRoom.body.toString().includes(label));
+  assert.doesNotMatch(overlay.body.toString(), /app-version/);
 });
 
 test('rejects untrusted browser origins, non-loopback Host, and unparseable or oversized action bodies', async (t) => {
