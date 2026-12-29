@@ -356,13 +356,17 @@ mod tests {
         // Never start a real OS installer. Re-verification must reject changed bytes.
         state.pending.lock().await.as_mut().unwrap().bytes = Some(vec![0]);
         assert_eq!(run(install()).await, Err("install"));
-        let restarted = AtomicUsize::new(0);
+        app.manage(AtomicUsize::new(0));
+        let restart = |handle: &tauri::AppHandle<tauri::test::MockRuntime>| {
+            handle.state::<AtomicUsize>().fetch_add(1, Ordering::SeqCst);
+        };
         assert_eq!(
-            complete(&host, true, &restarted, |c| {
-                c.fetch_add(1, Ordering::SeqCst);
-            }),
-            Ok(None)
+            complete(&host, false, app.handle(), restart),
+            Err("install")
         );
-        assert_eq!(restarted.load(Ordering::SeqCst), 1);
+        assert_eq!(app.state::<AtomicUsize>().load(Ordering::SeqCst), 0);
+        host.lock().unwrap().begin_update().unwrap();
+        assert_eq!(complete(&host, true, app.handle(), restart), Ok(None));
+        assert_eq!(app.state::<AtomicUsize>().load(Ordering::SeqCst), 1);
     }
 }
