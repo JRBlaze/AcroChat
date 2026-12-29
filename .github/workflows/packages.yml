@@ -1,0 +1,113 @@
+name: Build desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths-ignore: ['README.md', 'docs/images/**']
+
+permissions:
+  contents: read
+
+jobs:
+  packages:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            target: Windows-x64
+            bundles: nsis
+          - os: macos-15
+            target: macOS-arm64
+            bundles: app
+          - os: macos-15-intel
+            target: macOS-x64
+            bundles: app
+          - os: ubuntu-24.04
+            target: Linux-x64
+            bundles: deb,rpm
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.target }}
+    timeout-minutes: 50
+    defaults:
+      run:
+        shell: bash
+    env:
+      TARGET_NAME: ${{ matrix.target }}
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libxdo-dev libdbus-1-dev rpm xvfb xauth
+      - name: Prepare toolchain
+        run: |
+          rustup toolchain install 1.100.0 --profile minimal
+          rustup override set 1.100.0
+          rustc -Vv
+          npm ci
+          echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
+      - name: Test frontend and packaging configuration
+        run: |
+          node --test tests/package.test.mjs
+          npm run lint
+          npm run coverage
+      - name: Build native packages
+        run: node node_modules/@tauri-apps/cli/tauri.js build --bundles ${{ matrix.bundles }} -- --locked
+      - name: Prepare Windows installer and portable ZIP
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path publish,portable | Out-Null
+          Copy-Item src-tauri/target/release/bundle/nsis/*-setup.exe publish/
+          Copy-Item src-tauri/target/release/acrochat.exe,src/OFL.txt,docs/QUICK_START.md portable/
+          Compress-Archive -Path portable/* -DestinationPath "publish/AcroChat_${env:VERSION}_x64-portable.zip"
+          $env:ACROCHAT_BINARY = (Resolve-Path portable/acrochat.exe).Path
+          node --test tests/package.test.mjs
+      - name: Sign locally, test the app and verify the disk image
+        if: runner.os == 'macOS'
+        run: |
+          mkdir publish disk
+          cp -R src-tauri/target/release/bundle/macos/AcroChat.app disk/
+          ln -s /Applications disk/Applications
+          codesign --force --deep --sign - disk/AcroChat.app
+          codesign --verify --deep --strict disk/AcroChat.app
+          exe=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' disk/AcroChat.app/Contents/Info.plist)
+          bin="disk/AcroChat.app/Contents/MacOS/$exe"
+          arch=$(uname -m)
+          lipo "$bin" -verify_arch "$arch"
+          ACROCHAT_BINARY="$bin" node --test tests/package.test.mjs
+          image="publish/AcroChat_${VERSION}_${arch}.dmg"
+          hdiutil create -volname AcroChat -srcfolder disk -format UDZO "$image"
+          hdiutil verify "$image"
+      - name: Verify Linux packages and launch extracted application
+        if: runner.os == 'Linux'
+        run: |
+          mkdir publish
+          cp src-tauri/target/release/bundle/deb/*.deb src-tauri/target/release/bundle/rpm/*.rpm publish/
+          dpkg-deb --info publish/*.deb
+          dpkg-deb -x publish/*.deb extracted
+          rpm -qip publish/*.rpm
+          rpm -K publish/*.rpm
+          ACROCHAT_BINARY=extracted/usr/bin/acrochat xvfb-run -a node --test tests/package.test.mjs
+      - name: Record checksums
+        run: |
+          cd publish
+          node -e "const fs = require('node:fs'); for(const f of fs.readdirSync('.').filter(f => !f.endsWith('.sha256'))) console.log(require('node:crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex')+'  '+f)" > "$TARGET_NAME.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.target }}
+          path: publish/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 10

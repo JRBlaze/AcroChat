@@ -1,0 +1,36 @@
+[package]
+name = "acrochat"
+version = "1.1.0"
+authors = ["JRBlaze <40746670+JRBlaze@users.noreply.github.com>"]
+publish = false
+description = "Host AcroChat shows for Twitch"
+edition = "2024"
+
+[build-dependencies]
+tauri-build = {version="2", features= [] }
+
+[dependencies]
+acro-twitch = {path="../twitch"}
+acro-engine = {path="../engine"}
+tauri = {version="2",features= [] }
+serde = {version="1",features= ["derive"] }
+serde_json = "1"
+axum = "0.8"
+tokio = {version="1", features= ["rt", "macros", "net", "sync", "time"] }
+tokio-stream = {version="0.1",features= ["sync"] }
+include_dir = "0.7"
+rusqlite = {version="0.37",features= ["bundled"] }
+chrono = {version="0.4",default-features=false,features= ["clock"] }
+rfd = "0.15"
+arboard = {version="3",default-features=false}
+[dev-dependencies]
+tauri = {version="2", features= ["test"] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[profile.release]
+strip = true
+
+[profile.dev]
+debug=0

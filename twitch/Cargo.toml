@@ -1,0 +1,23 @@
+[package]
+name = "acro-twitch"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+base64 = "0.22"
+futures-util = { version = "0.3", features = ["sink"] }
+httparse = "1"
+keyring = { version = "3.6", features = ["windows-native", "apple-native", "sync-secret-service", "crypto-rust"] }
+rand = "0.9"
+reqwest = { version = "0.12.28", default-features = false, features = ["native-tls", "json"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "time", "sync"] }
+tokio-tungstenite = { version = "0.30", features = ["native-tls"] }
+url = "2.5"
+webbrowser = { version = "1.2", features = ["hardened"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }

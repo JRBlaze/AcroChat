@@ -1,0 +1,10 @@
+{
+ "$schema":"https://schema.tauri.app/config/2",
+ "productName":"AcroChat","version":"1.1.0","identifier":"com.jrblaze.acrochat",
+ "build":{"beforeBuildCommand":"npm run build","frontendDist":"../dist","beforeDevCommand":"npm run build && npm run dev","devUrl":"http://127.0.0.1:1420"},
+ "app":{"windows":[{"label":"main","title":"AcroChat","width":1240,"height":820,"minWidth":840,"minHeight":600,"center":true,"decorations":true}],
+ "security":{"csp":"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src ipc: http://ipc.localhost; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'","capabilities":[{"identifier":"host","windows":["main"],"permissions":[]}]}
+ },
+ "bundle":{"active":true,"targets":["nsis"],"icon":["icons/icon.ico","icons/icon.png"],"publisher":"AcroChat","resources":{"../src/OFL.txt":"OFL.txt","../docs/QUICK_START.md":"Quick start.md"},"windows":{"webviewInstallMode":{"type":"downloadBootstrapper","silent":true},"nsis":{"installMode":"currentUser"}}}
+}
+
