@@ -4,6 +4,10 @@ AcroChat is a desktop party game for Twitch. Viewers turn a set of initials into
 
 **[Download for Windows, macOS or Linux](https://github.com/JRBlaze/AcroChat/releases/latest)** · [Quick start](docs/QUICK_START.md) · [Automatic play and random packs](docs/QUICK_START.md#let-acrochat-run-the-show) · [Build status](https://github.com/JRBlaze/AcroChat/actions/workflows/packages.yml)
 
+| Host window during rehearsal | Audience ballot in OBS |
+| --- | --- |
+| ![Private entry review with three simulated answers beside the CAR prompt](docs/images/host.png) | ![Public vote showing the numbered answers without their authors](docs/images/ballot.png) |
+
 ## Try a show
 
 1. Open **AcroChat** and choose **Rehearse offline**. This works without a Twitch account or OBS.
@@ -11,7 +15,7 @@ AcroChat is a desktop party game for Twitch. Viewers turn a set of initials into
 3. Close writing, advance past Last call and approve the entries. Publish the ballot and try `!vote 2` as a spectator.
 4. For a broadcast, choose **Copy OBS URL** and paste the address into an OBS Browser Source. Keep the host window private. Twitch chat is public, even while the ballot hides the writers.
 
-The full library has 58 packs with 264 sets of questions. Enable **Automatic play** and random pack selection in Settings for a hands-free show. Flagged answers stay off the ballot until reviewed.
+The library has **58 packs with 264 sets of questions**. To run a show hands-free, go to **Settings → Game**, enable **Automatic play** and **Choose a random enabled pack**, then save. Select **Play offline** to try those settings. The guided rehearsal always uses manual review. Flagged answers stay off the ballot until reviewed.
 
 ## Build from source
 
@@ -69,4 +73,3 @@ Coverage requires cargo-llvm-cov and the matching Rust llvm-tools component. Des
 - [Host workspace](src/App.tsx), [workflow panels](src/Panels.tsx) and [settings](src/Options.tsx) use semantic HTML, native dialog focus, Lucide icons and a shared [token sheet](src/host.css). Extend these controls before adding variants. Keep semantic surfaces, text, borders, focus, disabled and reduced-motion states paired. Platform and shortcut decisions enter at the host boundary. [Stage styling](src/overlay/stage.css) scales a 1920 × 1080 composition to each viewport and measures text after the local proportional [Atkinson Hyperlegible Next](src/OFL.txt) loads. The broadcast retains its own high-contrast palette under Windows contrast themes.
 
 The application code and artwork have no separate open-source license. The bundled font is distributed under the [SIL Open Font License](src/OFL.txt).
-
