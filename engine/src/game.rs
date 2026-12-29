@@ -141,6 +141,8 @@ struct Round {
     ballot: Vec<Slot>,
     #[serde(skip)]
     ballot_size: usize,
+    #[serde(skip)]
+    interrupted: bool,
     results: Vec<Outcome>,
     notice: String,
 }
@@ -278,12 +280,20 @@ impl Game {
         self.clock.end = None;
         self.revision += 1;
     }
-    pub fn loss(&mut self, now: u64) {
+    // Missing votes cannot be replayed. Keep the deadline, including Last call,
+    // but never award points or select a champion on a partial ballot.
+    pub fn chat_gap(&mut self) {
+        if self.phase == Voting && !self.paused() && !self.round.interrupted {
+            self.round.interrupted = true;
+            self.note("Voting interrupted. This ballot will finish without a winner.");
+        } else if self.mode != Mode::Live {
+            self.note("Simulated chat interruption. The clock is unchanged.");
+        }
+    }
+    pub fn pause_for_storage(&mut self, now: u64) {
         if self.active() || self.clock.end.is_some() {
             self.pause(now);
-            self.note(
-                "Connection lost. Reconnect, add time and resume. Missed chat cannot be replayed.",
-            );
+            self.note("Could not save the show. Retry saving before resuming.");
         }
     }
     pub fn recover(&mut self, now: u64) {
@@ -479,13 +489,20 @@ impl Game {
             }
         }
     }
+    fn reopen_letters(&mut self, now: u64) {
+        if self.rules().auto_play {
+            self.enter(Reveal, self.rules().reveal, now);
+        } else {
+            self.enter(Preview, 0, now);
+        }
+    }
     fn restart(&mut self, now: u64) {
         self.round.votes.clear();
         self.round.entries.clear();
         self.round.results.clear();
         self.round.ballot.clear();
         self.round.extended = false;
-        self.enter(Preview, 0, now)
+        self.reopen_letters(now)
     }
 }
 

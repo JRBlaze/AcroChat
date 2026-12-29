@@ -54,7 +54,7 @@ function Extra({ s, run, ask, open }: Tools) {
             ask(
               { type: 'cancel' },
               'Cancel round?',
-              'Discard all entries and votes. Return to letter preview.',
+              'Discard all entries and votes and restart this round.',
             )
           }
         >
@@ -84,7 +84,7 @@ function Extra({ s, run, ask, open }: Tools) {
                   ask(
                     { type: 'clear' },
                     'Simulate channel clear?',
-                    'Remove user text and pause for review.',
+                    'Remove user text and hide the overlay for review.',
                   )
                 }
               >
@@ -113,7 +113,13 @@ function Deck(t: Tools) {
     recap = v.phase === 'recap'
   const paused = v.paused
   const name =
-    s.mode === 'live' ? 'Live · ' + s.link.login : s.mode === 'demo' ? 'Guided rehearsal' : 'Offline'
+    s.mode === 'live'
+      ? s.link.login
+        ? 'Live · ' + s.link.login
+        : 'Live show'
+      : s.mode === 'demo'
+        ? 'Guided rehearsal'
+        : 'Offline'
   return (
     <div className="deck">
       <div className="line stagehead">
@@ -363,7 +369,9 @@ export function Workspace({
         <span className="divider" />
         <button className="flat" onClick={() => open('Twitch')}>
           <Radio />
-          {s.link.status === 'ready' ? '#' + s.link.login : 'Twitch · ' + s.link.status}
+          {s.link.status === 'ready'
+            ? '#' + s.link.login
+            : 'Twitch · ' + (s.link.status === 'lost' ? 'retrying' : s.link.status)}
         </button>
         <button className="flat" onClick={() => open('OBS setup')}>
           <Monitor />
@@ -397,7 +405,7 @@ export function Workspace({
         s.link.warnings.length > 0 ||
         (s.link.message && s.mode === 'live')) && (
         <div className="notice line">
-          <span className="grow">
+          <span className="grow" role="status">
             {s.link.message} {s.link.warnings.join(' ')}
           </span>
           <button onClick={() => open('Twitch')}>Twitch</button>

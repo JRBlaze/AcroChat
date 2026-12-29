@@ -52,7 +52,11 @@ fn automatic_quiet_showcase_and_safe_finale() {
     timer(&mut g);
     timer(&mut g);
     timer(&mut g);
-    assert_eq!(g.phase, Lobby);
+    assert_eq!(g.phase, Recap);
+    assert!(g.ledger.scores.is_empty());
+    assert!(!g.public(0).to_string().contains("Cat Ate Router"));
+    timer(&mut g);
+    assert_eq!(g.phase, Reveal);
     let mut g = automatic();
     say(&mut g, "A", "!a Cat Ate Router");
     timer(&mut g);
@@ -78,13 +82,70 @@ fn automatic_quiet_showcase_and_safe_finale() {
     assert!(g.clock.end.is_none());
 }
 #[test]
+fn automatic_runs_through_quiet_packs_until_stopped() {
+    for preset in [Preset::Quick, Preset::Show, Preset::OpenMic] {
+        let mut g = automatic();
+        g.settings.preset = preset;
+        g.settings.packs.truncate(2);
+        g.settings.random_packs = preset != Preset::Show;
+        g.start(Mode::Live, 7, 0);
+        let mut matches = 0usize;
+        for _ in 0..6000 {
+            let due = g.clock.end.expect("every unattended phase has a deadline");
+            let before = g.phase_id;
+            // Alternating gaps during a live game never stop the clock or inject
+            // rehearsal diagnostics into the host's private activity.
+            if matches.is_multiple_of(2) {
+                g.chat_gap();
+                assert_eq!(g.clock.end, Some(due));
+                assert!(g.log.iter().all(|line| !line.contains("Simulated")));
+            }
+            g.tick(due);
+            assert!(g.phase_id > before && g.mode == Mode::Live);
+            assert!(!g.paused() && g.ledger.scores.is_empty());
+            if g.phase == Recap {
+                assert!(g.ledger.champions.is_empty());
+                matches += 1;
+            }
+        }
+        assert!(matches > 130);
+        if g.phase == Recap {
+            act(&mut g, Action::StopRematch);
+        } else {
+            act(&mut g, Action::End);
+        }
+        g.tick(u64::MAX);
+        assert_eq!(g.phase, Recap);
+        assert!(g.clock.end.is_none());
+    }
+}
+#[test]
+fn automatic_reopens_after_host_edits_and_keeps_a_manual_hold() {
+    let mut g = automatic();
+    act(&mut g, Action::Cancel);
+    assert_eq!(g.phase, Reveal);
+    act(&mut g, Action::Reroll);
+    assert_eq!(g.phase, Reveal);
+    timer(&mut g);
+    act(&mut g, Action::Script);
+    act(&mut g, Action::Clear);
+    assert!(g.round.entries.is_empty() && g.clock.end.is_some() && !g.paused());
+    act(&mut g, Action::Pause);
+    act(&mut g, Action::Clear);
+    act(&mut g, Action::Cancel);
+    assert!(g.paused());
+    act(&mut g, Action::Resume);
+    timer(&mut g);
+    assert_eq!(g.phase, Writing);
+}
+#[test]
 fn automatic_void_respects_pauses() {
     for pause in [false, true] {
         let mut g = automatic();
         act(&mut g, Action::Script);
         timer(&mut g);
         if pause {
-            g.loss(0);
+            act(&mut g, Action::Pause);
         }
         for _ in 0..2 {
             let id = g.round.ballot[0].line.message.clone();
@@ -427,10 +488,48 @@ fn quiet_channel_and_no_votes() {
     assert_eq!(g.phase, Lobby);
 }
 #[test]
-fn loss_pause_delay_and_recovery() {
+fn chat_outage_never_changes_the_clock_or_awards_an_incomplete_vote() {
+    let mut g = automatic();
+    let deadline = g.clock.end;
+    g.chat_gap();
+    assert_eq!(g.clock.end, deadline);
+    assert!(!g.paused());
+    act(&mut g, Action::Script);
+    timer(&mut g);
+    assert_eq!(g.phase, Voting);
+    act(&mut g, Action::Script);
+    let votes = g.round.votes.len();
+    assert!(votes > 0);
+    let deadline = g.clock.end;
+    g.chat_gap();
+    g.chat_gap();
+    assert_eq!(g.clock.end, deadline);
+    assert_eq!(g.round.votes.len(), votes);
+    timer(&mut g);
+    assert_eq!(g.phase, Results);
+    assert!(g.round.notice.contains("interrupted"));
+    assert!(g.ledger.scores.is_empty() && g.undo.is_none());
+    assert_eq!(
+        g.round.results.iter().map(|r| r.votes).sum::<usize>(),
+        votes
+    );
+    timer(&mut g);
+    timer(&mut g);
+    act(&mut g, Action::Script);
+    timer(&mut g);
+    act(&mut g, Action::Pause);
+    g.chat_gap();
+    assert!(g.paused());
+    act(&mut g, Action::Resume);
+    act(&mut g, Action::Script);
+    timer(&mut g);
+    assert!(!g.ledger.scores.is_empty());
+}
+#[test]
+fn storage_pause_delay_and_recovery() {
     let mut g = draft();
     assert_eq!(g.remaining(0), 60000);
-    g.loss(1234);
+    g.pause_for_storage(1234);
     assert_eq!(g.remaining(9000), 58766);
     g.command(Action::Extend, 9000).unwrap();
     g.command(Action::Resume, 10000).unwrap();
@@ -833,7 +932,7 @@ fn prompt_exhaustion_and_reproducibility() {
 fn no_input_windows_and_delayed_commands() {
     let mut g = Game::default();
     g.clear(0);
-    g.loss(0);
+    g.pause_for_storage(0);
     g.advance(0);
     g.script(0);
     assert_eq!(g.phase, Lobby);

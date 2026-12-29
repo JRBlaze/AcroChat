@@ -167,7 +167,12 @@ const scenes = {
   reveal: { ...writing, phase: 'reveal', durationMs: 3000, remainingMs: 3000, entries: 0 },
   writing,
   busy: { ...writing, entries: 500, ...wide, remainingMs: 9000 },
-  lost: { ...writing, paused: true, notice: 'Chat connection interrupted. Waiting for the host.' },
+  paused: { ...writing, paused: true },
+  interrupted: {
+    ...results,
+    notice: 'Voting interrupted. No winner this round.',
+    results: results.results.map((o) => ({ ...o, winner: false, points: 0, base: 0, top: 0 })),
+  },
   review: { phase: 'review', entries: 3 },
   voting,
   eight: { ...voting, ...wide, ballot: queue, votes: 2000 },

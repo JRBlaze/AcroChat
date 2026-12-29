@@ -21,7 +21,7 @@ use tokio::{
     time::{Instant, sleep, sleep_until},
 };
 
-const RETRY: &str = "Twitch connection lost. Missed messages cannot be replayed. Reconnecting…";
+const RETRY: &str = "Reconnecting to Twitch chat. Some messages may be missed.";
 const CLOSED: &str = "The Twitch worker stopped. Restart AcroChat.";
 const REVOKED: &str = "Twitch access expired or was revoked. Choose Connect Twitch.";
 const BUSY: &str = "The Twitch queue is full. Wait a moment and retry.";
@@ -339,6 +339,24 @@ impl Session<'_> {
         Ok(identity)
     }
 
+    // A transient HTTP error does not tell us anything about the WebSocket.
+    // Keep reading EventSub while retrying validation. Outbound chat waits for
+    // verified credentials and the usual phase/age checks discard stale notices.
+    async fn revalidate(&mut self, id: &str, mut force: bool) -> Result<Identity> {
+        let mut delay = Duration::from_secs(30);
+        loop {
+            let wait = match self.check(force, Some(id)).await {
+                Err(Fault::Network) => delay,
+                Err(Fault::Rate(retry)) => retry,
+                other => return other,
+            };
+            sleep(wait).await;
+            // A refresh may already have rotated the saved credential.
+            force = false;
+            delay = (delay * 2).min(Duration::from_secs(120));
+        }
+    }
+
     async fn run(&mut self) -> Result<()> {
         let mut user = self.check(false, None).await?;
         self.tokens.save(&self.entry)?;
@@ -363,7 +381,7 @@ impl Session<'_> {
                 .or(Err(Fault::Network))?;
             sleep(wait).await;
             if failure == Fault::Unauthorized {
-                user = self.check(true, Some(&user.id)).await?;
+                user = self.revalidate(&user.id, true).await?;
             }
             backoff = next_delay(started.elapsed(), backoff);
         }
@@ -416,7 +434,7 @@ impl Session<'_> {
             let message = tokio::select! {
                 biased;
                 _=async { if user.check_at>Instant::now(){sleep_until(user.check_at).await;} }=>{
-                    *user=self.check(false,Some(&user.id)).await?;
+                    *user=self.revalidate(&user.id, false).await?;
                     continue;
                 }
                 message=self.queue.recv()=>message,
@@ -452,7 +470,7 @@ impl Session<'_> {
                     "Twitch rate limit reached. Outdated notices will be discarded."
                 }
                 Err(Fault::Unauthorized) => {
-                    *user = self.check(true, Some(&user.id)).await?;
+                    *user = self.revalidate(&user.id, true).await?;
                     "Twitch refreshed sign-in. The last chat message was not sent."
                 }
                 Err(_) => "Could not verify or send a Twitch message. Check chat access.",
@@ -618,7 +636,43 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn no_scoring_through_connection_gaps() {
+    async fn account_check_retries_without_ending_a_healthy_session() {
+        let (api, requests) =
+            fixtures(vec![(503, json!({})), (429, json!({})), (200, identity())]).await;
+        let (events, mut host) = mpsc::channel(8);
+        let phase = Cursor::new(9);
+        let mut session = Session {
+            api,
+            entry: mock_vault(),
+            tokens: tokens(),
+            write: false,
+            phase: &phase,
+            events: &events,
+            queue: &mut mpsc::channel(1).1,
+        };
+        tokio::time::pause();
+        let start = Instant::now();
+        let check = session.revalidate("7", false);
+        tokio::pin!(check);
+        // Step a virtual clock in small increments while the local HTTP fixture
+        // services requests. No real account, wall-clock backoff or socket churn.
+        loop {
+            tokio::select! {
+                result=&mut check => {assert_eq!(result.unwrap().id,"7"); break;},
+                _=tokio::task::yield_now()=>{
+                    tokio::time::advance(Duration::from_millis(5)).await;
+                    assert!(start.elapsed() < Duration::from_secs(95));
+                }
+            }
+        }
+        assert_eq!(requests.len(), 3);
+        assert!(start.elapsed() >= Duration::from_secs(75));
+        assert!(host.try_recv().is_err());
+        assert_eq!(phase.phase.load(Ordering::SeqCst), 9);
+    }
+
+    #[tokio::test]
+    async fn retries_clear_stale_output_on_connection_gaps() {
         let (api, _rx) =
             fixtures(vec![(200, identity()), (503, json!({})), (429, json!({}))]).await;
         let (events, mut host) = mpsc::channel(8);

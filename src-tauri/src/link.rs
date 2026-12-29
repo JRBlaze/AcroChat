@@ -72,8 +72,9 @@ impl Studio {
     }
     pub(super) fn session(&mut self, r: Request) -> Result<(), String> {
         self.transport.send(r)?;
+        self.silence();
         if self.saved.game.mode == Mode::Live {
-            self.saved.game.loss(self.now())
+            self.saved.game.chat_gap();
         }
         self.link = Link {
             status: "connecting".into(),
@@ -134,22 +135,24 @@ impl Studio {
     }
     pub(super) fn drain(&mut self, now: u64) -> bool {
         let mut changed = false;
-        // Never advance a clock through an unexpected gap. Drain bounded deliveries
-        // before ticking, and batch all edits into a single snapshot.
+        // A chat command can itself tick the clock. Mark an incomplete vote before
+        // processing any commands at its deadline, even if Ready is in this batch.
         let events: Vec<_> = std::iter::from_fn(|| self.transport.next())
             .take(4096)
             .collect();
+        let clearing = events.iter().any(|e| matches!(e, Event::Clear));
         if self.saved.game.mode == Mode::Live {
-            // A disconnect takes precedence over a deadline in the same batch.
-            if events
+            let gap = events
                 .iter()
-                .any(|e| matches!(e, Event::Lost(_) | Event::Offline(_) | Event::Clear))
-            {
-                self.saved.game.loss(now);
+                .any(|e| matches!(e, Event::Lost(_) | Event::Offline(_)));
+            if self.link.status != "ready" || gap {
+                self.saved.game.chat_gap();
             }
-            if events
-                .iter()
-                .any(|e| matches!(e, Event::Delete(_) | Event::ClearUser(_) | Event::Clear))
+            if gap
+                || clearing
+                || events
+                    .iter()
+                    .any(|e| matches!(e, Event::Delete(_) | Event::ClearUser(_)))
             {
                 self.silence();
             }
@@ -165,9 +168,13 @@ impl Studio {
                 } => {
                     if live && self.saved.channel != id {
                         let _ = self.transport.send(Request::Disconnect);
-                        self.link.status = "offline".into();
-                        self.link.message =
-                            "Reconnect as the original broadcaster or end the current show.".into();
+                        self.link = Link {
+                            status: "offline".into(),
+                            message:
+                                "Reconnect as the original broadcaster or end the current show."
+                                    .into(),
+                            ..Default::default()
+                        };
                         self.saved.restore = false;
                     } else {
                         self.saved.channel = id;
@@ -177,22 +184,19 @@ impl Studio {
                             login,
                             write,
                             warnings,
-                            message: if live {
-                                "Connection restored. Add time and resume when ready.".into()
-                            } else {
-                                String::new()
-                            },
-                            outgoing: String::new(),
+                            ..Default::default()
                         };
                     }
                 }
                 Event::Connecting => self.link.status = "connecting".into(),
                 Event::Lost(message) => {
-                    if live {
-                        self.saved.game.loss(now)
+                    // Stop sending immediately. Give a quick reconnect five seconds
+                    // before showing a persistent warning, even across repeated retries.
+                    if self.link.status != "lost" && self.link.retry.is_none() {
+                        self.link.status = "connecting".into();
+                        self.link.message.clear();
+                        self.link.retry = Some((now + 5000, message));
                     }
-                    self.link.status = "lost".into();
-                    self.link.message = message
                 }
                 Event::Offline(message) => {
                     let message = if self.link.status == "offline" && !self.link.message.is_empty()
@@ -201,9 +205,6 @@ impl Studio {
                     } else {
                         message
                     };
-                    if live {
-                        self.saved.game.loss(now)
-                    }
                     self.saved.restore = false;
                     self.link = Link {
                         status: "offline".into(),
@@ -220,7 +221,7 @@ impl Studio {
                     text,
                     emote_only,
                 } => {
-                    if !text.starts_with('!') {
+                    if clearing || !text.starts_with('!') {
                         continue;
                     }
                     let reply = self.saved.game.chat(
@@ -244,6 +245,11 @@ impl Studio {
                     self.saved.prefs.display.hidden = true
                 }
             }
+            changed = true;
+        }
+        if let Some((_, message)) = self.link.retry.take_if(|(due, _)| now >= *due) {
+            self.link.status = "lost".into();
+            self.link.message = message;
             changed = true;
         }
         changed
@@ -347,16 +353,30 @@ mod link_tests {
         event(Event::ClearUser("u".into()));
         event(Event::Lost("Dropped".into()));
         s.pulse();
-        assert_eq!(s.saved.game.public(0)["paused"], true);
+        assert_eq!(s.saved.game.public(0)["paused"], false);
         assert!(s.link.outgoing.is_empty() && s.preview_due.is_none());
+        assert_eq!(s.link.status, "connecting");
+        assert!(s.link.message.is_empty());
         event(ready("42"));
         s.pulse();
+        assert!(s.link.message.is_empty() && s.link.retry.is_none());
+        assert!(s.preview_due.is_some());
+        act(&mut s, json!({"type":"pause"}));
+        assert!(s.preview_due.is_none() && s.link.outgoing.is_empty());
+        assert_eq!(s.cursor, 0);
+        event(Event::Lost("Brief retry".into()));
+        event(ready("42"));
+        s.pulse();
+        assert_eq!(s.saved.game.public(0)["paused"], true);
+        assert!(s.preview_due.is_none() && s.link.message.is_empty());
         act(&mut s, json!({"type":"resume"}));
         assert!(s.preview_due.is_some());
         act(&mut s, json!({"type":"choose","number":1}));
         assert!(s.link.outgoing.is_empty());
+        event(message("!acrohelp"));
         event(Event::Clear);
         s.pulse();
+        assert_eq!(s.saved.game.public(0)["paused"], true);
         assert!(s.saved.prefs.display.hidden);
         assert!(s.preview_due.is_none());
         event(ready("43"));
@@ -372,6 +392,65 @@ mod link_tests {
                 .iter()
                 .any(|r| matches!(r, Request::Phase(0)))
         );
+    }
+    #[test]
+    fn real_and_transient_outages_preserve_the_show_and_host_pause() {
+        static DIR: Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/icons");
+        let mock = TestChannel::default();
+        let mut s =
+            Studio::with_transport(Path::new(":memory:"), &DIR, Box::new(mock.clone())).unwrap();
+        let send = |event| mock.queue.lock().unwrap().push_back(event);
+        let act =
+            |s: &mut Studio, action| s.act(Command::Game(action), s.saved.game.phase_id).unwrap();
+        send(ready("42"));
+        s.saved.game.settings.auto_play = true;
+        s.saved.game.settings.random_packs = true;
+        let first = act(&mut s, Action::Start { mode: Mode::Live });
+        send(Event::Lost("Retrying".into()));
+        s.drain(100);
+        send(Event::Lost("Again".into()));
+        s.drain(5000);
+        assert!(s.link.message.is_empty());
+        assert!(s.drain(5100));
+        assert_eq!(s.link.message, "Retrying");
+        assert_eq!(s.link.status, "lost");
+        assert_eq!(
+            s.saved.game.public(0)["deadlineMs"],
+            first["public"]["deadlineMs"]
+        );
+        for i in 1..=100 {
+            s.clock = Instant::now() - std::time::Duration::from_secs(i * 120);
+            s.pulse();
+            let v = s.saved.game.public(s.now());
+            assert_eq!(v["paused"], false);
+            assert!(v["deadlineMs"].is_number());
+            assert_eq!(s.saved.game.mode, Mode::Live);
+        }
+        assert_ne!(s.saved.game.host(0)["matchId"], first["matchId"]);
+        send(Event::Offline("Access revoked".into()));
+        s.pulse();
+        assert_eq!(s.link.status, "offline");
+        assert_eq!(s.saved.game.public(0)["paused"], false);
+        act(&mut s, Action::Pause);
+        act(&mut s, Action::Resume);
+        act(&mut s, Action::Pause);
+        send(ready("42"));
+        s.pulse();
+        assert_eq!(s.saved.game.public(0)["paused"], true);
+        assert!(s.link.message.is_empty());
+        act(&mut s, Action::Resume);
+        send(Event::Clear);
+        s.pulse();
+        assert!(s.saved.prefs.display.hidden && s.preview_due.is_none());
+        assert_eq!(s.saved.game.public(0)["paused"], false);
+        for request in [
+            Request::Disconnect,
+            Request::Connect { write: false },
+            Request::Cancel,
+        ] {
+            s.session(request).unwrap();
+            assert_eq!(s.saved.game.public(0)["paused"], false);
+        }
     }
     #[test]
     fn restore_and_failed_transport() {

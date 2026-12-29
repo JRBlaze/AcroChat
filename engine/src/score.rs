@@ -6,8 +6,12 @@ impl Game {
     }
     fn commits(&mut self, now: u64) {
         let total = self.round.votes.len();
-        if total == 0 {
-            self.round.notice = "No votes. No points awarded.".into();
+        if total == 0 || self.round.interrupted {
+            self.round.notice = if self.round.interrupted {
+                "Voting interrupted. No winner this round."
+            } else {
+                "No votes. No points awarded."
+            }.into();
             self.round.results = self
                 .round
                 .ballot
@@ -15,6 +19,7 @@ impl Game {
                 .map(|s| Outcome {
                     line: s.line.clone(),
                     number: s.number,
+                    votes: self.round.votes.values().filter(|v| v.number == s.number).count(),
                     ..Default::default()
                 })
                 .collect();
@@ -298,11 +303,10 @@ impl Game {
             self.enter(Review, 0, now)
         }
     }
-    // A rejected, pending or flagged entry never keeps an unattended show alive.
+    // Automatic shows keep their deadlines even when nobody is playing.
     fn auto_lock(&mut self, now: u64) {
         let eligible = self.approved();
         if eligible >= 2 {
-            self.empty = 0;
             self.publish(now);
         } else if !self.round.extended {
             self.round.extended = true;
@@ -313,18 +317,11 @@ impl Game {
                 now,
             );
         } else if eligible == 1 {
-            self.empty = 0;
             self.showcase(now);
         } else {
-            self.empty += 1;
-            if self.empty >= 2 {
-                self.reset_lobby(now);
-                self.note("Two rounds without approved entries. Start again when chat is ready.");
-            } else {
-                self.ledger.last = None;
-                self.next(now);
-                self.note("No approved entries after extra time. Round skipped.");
-            }
+            self.ledger.last = None;
+            self.next(now);
+            self.note("No approved entries after extra time. Round skipped.");
         }
     }
     fn extra(&mut self, now: u64) {

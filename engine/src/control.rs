@@ -35,9 +35,14 @@ impl Game {
         }
         self.undo = None;
         self.log.clear();
-        self.note("Channel cleared. Check the show before resuming.");
-        if self.phase != Lobby {
-            self.pause(now)
+        if self.rules().auto_play {
+            // The host hides the source and silences all output until reviewed.
+            self.note("Channel cleared. Check the show before showing the overlay.");
+        } else {
+            self.note("Channel cleared. Check the show before resuming.");
+            if self.phase != Lobby {
+                self.pause(now)
+            }
         }
     }
     fn purge(&mut self, target: Erase, now: u64) {
@@ -174,7 +179,7 @@ impl Game {
             Action::Reroll if matches!(self.phase, Preview | Reveal) => {
                 self.round.letters = self.draw(self.round.letters.len());
                 if self.phase == Reveal {
-                    self.enter(Preview, 0, now);
+                    self.reopen_letters(now);
                     if !ready {
                         self.pause(now)
                     }

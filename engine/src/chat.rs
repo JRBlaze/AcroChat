@@ -328,6 +328,7 @@ impl Game {
         {
             ids.swap(i, 1);
         }
+        self.round.interrupted = false;
         self.round.ballot_size = ids.len();
         self.round.ballot = ids
             .into_iter()

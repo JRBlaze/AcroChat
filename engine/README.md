@@ -22,7 +22,7 @@ This crate runs the same clock, moderation, ballot, ledger and Last Word rules f
 
 ## Automatic play
 
-The optional autoPlay rule includes screened approval, bypasses the letter hold, advances by monotonic deadlines and counts down to another show. After one extra window, one approved line gets an unscored showcase and zero approved lines skips the round. Two consecutive rounds without eligible lines return to the lobby. Missing finalists use standings. A void ballot respects pauses. An explicit end cancels the automatic countdown. Guided rehearsal continues to require approval.
+The optional autoPlay rule includes screened approval, bypasses the letter hold, advances by monotonic deadlines and counts down to another show. After one extra window, one approved line gets an unscored showcase and zero approved lines skips the round. Automatic play continues through empty rounds and rematches until stopped. The two-empty-round lobby rule applies only to manual play. A channel clear still removes user text and the host hides the overlay. A chat gap keeps the current deadline, with no points or winner for an interrupted ballot. Missing finalists use standings. A void ballot respects pauses. An explicit end cancels the automatic countdown. Guided rehearsal continues to require approval.
 
 The independent randomPacks option draws from enabled, unexhausted packs, avoiding the previous pack when there is another choice. Finale story polls remain available. Free topic bypasses packs. The versioned upgrade appends new packs only to legacy libraries, retaining current indices and skipping title, setup and screening conflicts.
 
@@ -54,4 +54,4 @@ cargo test --locked
 cargo llvm-cov --locked --fail-under-lines 100 --fail-under-functions 100 --fail-under-regions 100
 ```
 
-The Windows MSVC run passed 28 engine tests, including a complete seeded demo, all presets, 500 writers and 2,000 voters, privacy, stale reviews, deletion, bounded input, score undo and interrupted recovery. LLVM recorded 100% of instrumented lines, regions and functions. This evidence covers this crate only. Branch instrumentation was unavailable. Tests use simulated chat, never live Twitch. The application-level checks cover UI, network adapters and packaging separately.
+The Windows MSVC run passed 31 engine tests, including a complete seeded demo, all presets, 500 writers and 2,000 voters, privacy, stale reviews, deletion, bounded input, score undo and interrupted recovery. LLVM recorded 100% of instrumented lines, regions and functions. This evidence covers this crate only. Branch instrumentation was unavailable. Tests use simulated chat, never live Twitch. The application-level checks cover UI, network adapters and packaging separately.

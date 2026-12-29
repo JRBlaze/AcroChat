@@ -59,6 +59,8 @@ struct Saved {
 }
 #[derive(Serialize, Default)]
 struct Link {
+    #[serde(skip)]
+    retry: Option<(u64, String)>,
     status: String,
     login: String,
     warnings: Vec<String>,
@@ -257,7 +259,7 @@ impl Studio {
             && !self.dirty
             && let Err(e) = self.commit(false)
         {
-            self.saved.game.loss(now);
+            self.saved.game.pause_for_storage(now);
             self.issue = e;
             self.broadcast()
         }
@@ -351,8 +353,7 @@ impl Studio {
                     return Err("The phase changed. Check the current controls.".into());
                 }
                 if (matches!(a, Action::Start { mode: Mode::Live })
-                    || self.saved.game.mode == Mode::Live
-                        && matches!(a, Action::Rematch | Action::Resume))
+                    || self.saved.game.mode == Mode::Live && matches!(a, Action::Rematch))
                     && self.link.status != "ready"
                 {
                     return Err("Connect the broadcaster account before live play.".into());
@@ -382,7 +383,7 @@ impl Studio {
                     self.issue.clear();
                     self.listen()
                 }
-                Tool::Loss if self.saved.game.mode != Mode::Live => self.saved.game.loss(now),
+                Tool::Loss if self.saved.game.mode != Mode::Live => self.saved.game.chat_gap(),
                 Tool::Loss => return Err("Use only during rehearsal.".into()),
                 Tool::Copy => {
                     arboard::Clipboard::new()
@@ -410,7 +411,7 @@ impl Studio {
         self.broadcast();
         if let Err(e) = self.commit(undo) {
             self.issue = e.clone();
-            self.saved.game.loss(now);
+            self.saved.game.pause_for_storage(now);
             self.broadcast();
             return Err(e);
         }
@@ -479,7 +480,12 @@ mod tests {
         assert!(s.saved.prefs.display.hidden);
         apply(&mut s, json!({"type":"advance"})).unwrap();
         apply(&mut s, json!({"type":"script"})).unwrap();
-        apply(&mut s, json!({"type":"loss"})).unwrap();
+        let before = s.saved.game.public(0);
+        let v = apply(&mut s, json!({"type":"loss"})).unwrap();
+        assert_eq!(v["public"]["paused"], false);
+        assert_eq!(v["public"]["deadlineMs"], before["deadlineMs"]);
+        assert_eq!(v["public"]["entries"], before["entries"]);
+        assert!(v["log"][0].as_str().unwrap().contains("Simulated"));
         drop(s);
         let mut s = Studio::new(&temp, &ASSETS).unwrap();
         assert_eq!(s.read(0).unwrap()["public"]["paused"], true);

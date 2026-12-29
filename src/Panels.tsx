@@ -451,6 +451,8 @@ export function Link({ s, run, ask }: Tools) {
           </h3>
           <p>{l.write && s.prefs.write ? 'Chat replies enabled' : 'Read only'}</p>
         </>
+      ) : l.status === 'lost' ? (
+        <p>AcroChat retries automatically. You can leave this window closed while the game continues.</p>
       ) : (
         <>
           <p>
@@ -486,7 +488,7 @@ export function Link({ s, run, ask }: Tools) {
                 ask(
                   { type: 'disconnect' },
                   'Disconnect Twitch?',
-                  'Remove credentials from this computer and pause any live round.',
+                  'Remove saved credentials from this computer. The game clock will keep running.',
                 )
               }
             >

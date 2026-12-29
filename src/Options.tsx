@@ -179,8 +179,8 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
           <>
             {flag('autoPlay')}
             <p>
-              Automatically publish screened entries, extend quiet rounds once and count down to a
-              rematch. Flagged entries stay private. Two empty rounds stop the show.
+              Screened entries go straight to voting. Flagged entries stay private. Quiet rounds get one
+              extension, then play continues until you end the match or cancel a rematch.
             </p>
             <div className="grid">
               <Select label="Format" options={presets} value={cfg.preset} on={field('preset')} />

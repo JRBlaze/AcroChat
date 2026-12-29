@@ -109,6 +109,31 @@ function tools(): Tools {
   return { s: fixture(), run: vi.fn().mockResolvedValue(true), open: vi.fn(), ask: vi.fn() }
 }
 
+test('chat interruptions keep live controls available and never ask for a resume', () => {
+  const p = tools()
+  const { s, run } = p
+  s.public.phase = 'writing'
+  s.mode = 'live'
+  s.settings.autoPlay = true
+  s.link.status = 'lost'
+  s.link.message = 'Reconnecting to Twitch chat.'
+  const host = render(<Workspace s={s} doRun={run} error="" reset={vi.fn()} />)
+  expect(screen.getByText('Live show · Auto')).toBeTruthy()
+  expect(button('Pause')).toBeTruthy()
+  expect(screen.queryByText('Resume')).toBeNull()
+  click('Twitch · retrying')
+  expect(screen.getByText(/retries automatically/)).toBeTruthy()
+  expect(button('Cancel connection')).toBeTruthy()
+  s.link.status = 'ready'
+  host.rerender(<Link {...p} />)
+  click('Disconnect and forget')
+  expect(p.ask).toHaveBeenCalledWith(
+    { type: 'disconnect' },
+    'Disconnect Twitch?',
+    expect.stringContaining('clock will keep running'),
+  )
+})
+
 test('automatic mode is labeled only for custom shows', () => {
   const { s, run } = tools()
   s.public.phase = 'writing'
@@ -322,6 +347,7 @@ test('phase controls, confirmations, outcome breakdown and the one-finalist fall
   ]) {
     click('More')
     click(label)
+    if (action === 'clear') expect(screen.getByText(/hide the overlay for review/)).toBeTruthy()
     const before = doRun.mock.calls.length
     click('Cancel')
     expect(doRun).toHaveBeenCalledTimes(before)
@@ -383,6 +409,7 @@ test('the first invalid field brings back its settings tab, and canceling import
   vi.mocked(invoke).mockResolvedValue(null)
   const { s, run } = tools()
   render(<Options s={s} run={run} close={vi.fn()} />)
+  expect(screen.getByText(/play continues until you end the match/)).toBeTruthy()
   const length = screen.getByLabelText('Shortest prompt') as HTMLInputElement
   fireEvent.change(length, { target: { value: '' } })
   expect(length.value).toBe('')

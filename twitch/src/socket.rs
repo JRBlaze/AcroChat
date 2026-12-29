@@ -20,6 +20,10 @@ use url::Url;
 
 type Stream = WebSocketStream<MaybeTlsStream<TcpStream>>;
 const CAP: usize = 16_384;
+// Twitch can send the keepalive at the very end of its advertised interval.
+// Allow bounded transit and scheduler jitter, including on the first heartbeat.
+const DELIVERY_GRACE: Duration = Duration::from_secs(5);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REMOVED: Fault =
     Fault::Fatal("A Twitch chat subscription ended. Check for an AcroChat update and reconnect.");
 
@@ -104,7 +108,7 @@ impl Seen {
             let mid = required(event, "message_id")?;
             let user = required(event, "chatter_user_id")?;
             let message = &event["message"];
-            let text = required(message, "text")?;
+            let text = message["text"].as_str().ok_or(Fault::Network)?;
             if !text.starts_with('!')
                 || !self.chats.insert(mid)
                 || (user == id
@@ -184,7 +188,7 @@ impl Socket {
         let config = WebSocketConfig::default()
             .max_message_size(Some(262144))
             .max_frame_size(Some(262144));
-        let deadline = Instant::now() + Duration::from_secs(10);
+        let deadline = Instant::now() + CONNECT_TIMEOUT;
         // Connecting and receiving the session welcome share one budget.
         let (stream, welcome) = timeout_at(deadline, async {
             let (mut stream, _) = connect_async_with_config(url, Some(config), false)
@@ -208,8 +212,8 @@ impl Socket {
         Ok(Self {
             stream,
             id: required(session, "id")?.to_owned(),
-            interval,
-            deadline: Instant::now() + interval,
+            interval: interval + DELIVERY_GRACE,
+            deadline: Instant::now() + interval + DELIVERY_GRACE,
         })
     }
 
@@ -258,6 +262,9 @@ impl Socket {
                         required(&frame["payload"]["session"], "reconnect_url")?,
                         base,
                     )?;
+                    // A planned transfer near the old heartbeat deadline still gets
+                    // the normal connection budget while we keep reading this socket.
+                    self.deadline = self.deadline.max(Instant::now() + CONNECT_TIMEOUT);
                     handoff = Box::pin(Self::open(url));
                 }
                 "revocation"
@@ -413,6 +420,59 @@ pub(super) mod tests {
                 Err(error)
             );
         }
+    }
+
+    #[tokio::test]
+    async fn quiet_chat_tolerates_delayed_heartbeats_and_other_broadcaster_activity() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("ws://{}", listener.local_addr().unwrap());
+        let (client, mut peer) = tokio::join!(Socket::open(url.clone()), async {
+            let mut peer = accept_async(listener.accept().await.unwrap().0)
+                .await
+                .unwrap();
+            peer.send(packet(frame("session_welcome", "welcome")))
+                .await
+                .unwrap();
+            peer
+        });
+        let socket = client.unwrap();
+        let seen = RefCell::default();
+        let (tx, mut rx) = mpsc::channel(8);
+        tokio::time::pause();
+        let read = socket.listen("7", &tx, &seen, &url);
+        tokio::pin!(read);
+        // No AcroChat commands for several heartbeat windows. Include late
+        // keepalives and ordinary chat from another broadcaster client.
+        for (n, kind) in [
+            "session_keepalive",
+            "session_keepalive",
+            "notification",
+            "notification",
+            "notification",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            tokio::time::advance(Duration::from_secs(12)).await;
+            let mut event = frame(kind, &n.to_string());
+            if n == 2 || n == 3 {
+                event["payload"]["event"]["chatter_user_id"] = json!("7");
+                event["payload"]["event"]["message"]["text"] =
+                    json!(if n == 2 { "Hello stream" } else { "" });
+            }
+            peer.send(packet(event)).await.unwrap();
+            let mut attempts = 0;
+            while seen.borrow().deliveries.index.len() <= n {
+                assert!(futures_util::poll!(&mut read).is_pending());
+                tokio::task::yield_now().await;
+                attempts += 1;
+                assert!(attempts < 10000, "fixture did not receive delivery {n}");
+            }
+        }
+        assert!(matches!(rx.try_recv(), Ok(Event::Chat { .. })));
+        assert!(rx.try_recv().is_err());
+        tokio::time::advance(Duration::from_secs(16)).await;
+        assert_eq!(read.await, Err(Fault::Network));
     }
 
     #[tokio::test]

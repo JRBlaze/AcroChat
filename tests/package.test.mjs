@@ -13,6 +13,8 @@ test('each platform ships the same version, icons, font license and instructions
   const app = json('src-tauri/tauri.conf.json')
   assert.equal(app.version, json('package.json').version)
   assert.equal(app.version, json('package-lock.json').version)
+  assert.equal(app.version, json('package-lock.json').packages[''].version)
+  assert.ok(readFileSync('src-tauri/Cargo.lock', 'utf8').replaceAll('\r\n', '\n').includes('name = "acrochat"\nversion = "' + app.version + '"'))
   assert.ok(readFileSync('src-tauri/Cargo.toml', 'utf8').includes('version = "' + app.version + '"'))
   assert.deepEqual(app.bundle.targets, ['nsis'])
   const mac = json('src-tauri/tauri.macos.conf.json').bundle

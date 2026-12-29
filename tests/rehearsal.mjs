@@ -154,8 +154,19 @@ try {
         .first()
         .waitFor()
       await click('More')
+      const beforeLoss = await obs.locator('.ac-stage').getAttribute('data-phase-id')
       await click('Simulate lost connection')
+      await page
+        .getByText(/Simulated chat interruption/)
+        .first()
+        .waitFor()
+      const clock = await obs.locator('.ac-clock').innerText()
       await capture('loss')
+      await page.getByRole('button', { name: 'Pause', exact: true }).waitFor()
+      await obs.waitForFunction((old) => document.querySelector('.ac-clock')?.innerText !== old, clock)
+      assert.equal(await obs.locator('.ac-stage').getAttribute('data-phase-id'), beforeLoss)
+      assert.equal(await obs.locator('.ac-status').innerText(), 'Write')
+      await click('Pause')
       await click('Resume')
       await page.keyboard.press('Control+Shift+h')
       await obs.waitForSelector('.ac-stage', { state: 'detached' })
@@ -235,6 +246,7 @@ try {
     'Last call': 0,
     Results: 2,
     Rematch: 5,
+    'Add time': 1,
   }))
     await page.getByLabel(name, { exact: true }).fill(String(value))
   await click('Save changes')
@@ -251,6 +263,16 @@ try {
   }
   await page.getByRole('button', { name: 'Cancel rematch', exact: true }).waitFor()
   await capture('auto-recap')
+  // Leave the next two rounds entirely empty and wait for another timed rematch.
+  const rematch = page.getByRole('button', { name: 'Cancel rematch', exact: true })
+  await rematch.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Add writers', exact: true }).waitFor()
+  await rematch.waitFor({ timeout: 18000 })
+  await capture('quiet-recap')
+  await rematch.waitFor({ state: 'hidden' })
+  await page.getByRole('button', { name: 'Add writers', exact: true }).waitFor()
+  await capture('quiet-rematch')
+  await rematch.waitFor({ timeout: 18000 })
   await click('Cancel rematch')
   await page.getByRole('button', { name: 'Rematch', exact: true }).waitFor()
   console.log('Passed standalone host and browser rehearsal including timed automatic play')
