@@ -1,6 +1,6 @@
 [package]
 name = "acrochat"
-version = "1.1.0"
+version = "1.2.0"
 authors = ["JRBlaze <40746670+JRBlaze@users.noreply.github.com>"]
 publish = false
 description = "Host AcroChat shows for Twitch"
@@ -10,6 +10,7 @@ edition = "2024"
 tauri-build = {version="2", features= [] }
 
 [dependencies]
+tauri-plugin-updater = { version = "2.14.1", default-features = false, features = ["native-tls", "system-proxy", "zip"] }
 acro-twitch = {path="../twitch"}
 acro-engine = {path="../engine"}
 tauri = {version="2",features= [] }

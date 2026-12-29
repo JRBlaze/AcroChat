@@ -373,6 +373,16 @@ small,
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+button.update-offer {
+  color: var(--brand);
+  background: var(--active);
+}
+dialog progress {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  accent-color: var(--brand);
+}
 .status button {
   min-height: 30px;
 }
@@ -407,6 +417,7 @@ dialog::backdrop {
 }
 dialog footer {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   justify-content: flex-end;
   margin-top: 20px;

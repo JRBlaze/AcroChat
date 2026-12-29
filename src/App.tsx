@@ -31,6 +31,7 @@ import { Options } from './Options'
 import { Archive, Link, Obs, Review, Setup, Scores, Rehearsal, type Tools, type Page } from './Panels'
 import Stage from './overlay/Stage'
 import Wordmark from './brand'
+import { UpdatePanel, useUpdates } from './Updates'
 
 function Extra({ s, run, ask, open }: Tools) {
   const phase = s.public.phase
@@ -296,6 +297,10 @@ export function Workspace({
   reset: () => void
 }) {
   const [page, show] = useState<Page | Confirmation>()
+  const updates = useUpdates()
+  const idle = s.public.phase === 'lobby' && s.link.status !== 'connecting'
+  const installing = updates.phase === 'installing'
+  const offer = idle && (updates.phase === 'available' || updates.phase === 'ready')
   const [feedback, notify] = useState('')
   const dlg = useRef<HTMLDialogElement>(null)
   const mac = s.platform === 'macos',
@@ -413,18 +418,29 @@ export function Workspace({
         <span className="grow" role="status">
           {flash || s.log[0] || 'No chat activity'}
         </span>
+        <button
+          className={offer ? 'flat update-offer' : 'flat'}
+          onClick={() => open('Updates')}
+          aria-live="polite"
+        >
+          {offer ? (updates.phase === 'ready' ? 'Update ready' : 'Update available') : 'Updates'}
+        </button>
         <button className="flat" onClick={() => open('How to play')}>
           Help
         </button>
       </div>
-      <dialog ref={dlg} aria-labelledby="pageTitle" onCancel={close}>
+      <dialog
+        ref={dlg}
+        aria-labelledby="pageTitle"
+        onCancel={(e) => (installing ? e.preventDefault() : close())}
+      >
         {page && (
           <>
             <div className="line heading">
               <h2 className="grow" id="pageTitle">
                 {typeof page === 'string' ? page : page.title}
               </h2>
-              <button className="flat" aria-label="Close dialog" onClick={close}>
+              <button className="flat" aria-label="Close dialog" disabled={installing} onClick={close}>
                 <X />
               </button>
             </div>
@@ -440,6 +456,8 @@ export function Workspace({
                   </button>
                 </footer>
               </>
+            ) : page === 'Updates' ? (
+              <UpdatePanel status={updates} idle={idle} platform={s.platform} close={close} />
             ) : page === 'Settings' ? (
               <Options {...t} close={close} />
             ) : page === 'OBS setup' ? (

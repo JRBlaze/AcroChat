@@ -32,6 +32,12 @@ test('each platform ships the same version, icons, font license and instructions
   for (const target of ['Windows-x64', 'Linux-x64', 'macOS-arm64', 'macOS-x64']) {
     assert.ok(workflow.includes('target: ' + target))
   }
+  const updater = app.plugins.updater
+  assert.deepEqual(updater.endpoints, ['https://github.com/JRBlaze/AcroChat/releases/latest/download/latest.json'])
+  assert.equal(updater.requireSignedVersion, true)
+  assert.ok(!updater.allowDowngrades)
+  assert.match(Buffer.from(updater.pubkey, 'base64').toString(), /minisign public key/)
+  assert.ok(workflow.includes('codesign --verify --deep --strict unpacked/AcroChat.app'))
   assert.ok(workflow.includes('contents: read'))
   assert.ok(!workflow.includes('contents: write'))
 })

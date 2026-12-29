@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod updates;
 use acro_engine::{Pack, Settings};
 use acrochat::studio::{Command, Studio, pack_json};
 use serde_json::Value;
@@ -147,6 +148,8 @@ fn start_clock(host: Host) -> std::io::Result<std::thread::JoinHandle<()>> {
 }
 fn main() {
     let result = tauri::Builder::default()
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .setup(|app| {
             let dir = app.path().app_local_data_dir().map(|default_dir| {
                 std::env::var_os("ACROCHAT_DATA_DIR")
@@ -158,7 +161,13 @@ fn main() {
                 app.manage(host);
             })
         })
-        .invoke_handler(tauri::generate_handler![snapshot, act, records, pack_file])
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            act,
+            records,
+            pack_file,
+            updates::update
+        ])
         .build(tauri::generate_context!())
         .map(|app| {
             app.run_return(|_, _| {});
@@ -195,7 +204,7 @@ mod tests {
     use super::*;
     use std::{future::ready, path::Path};
     use tauri::test::mock_app;
-    fn test_dir() -> PathBuf {
+    pub(super) fn test_dir() -> PathBuf {
         let path = std::env::temp_dir().join(format!(
             "acro-ui-{}-{}",
             std::process::id(),

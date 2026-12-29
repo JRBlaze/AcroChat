@@ -8,6 +8,12 @@ AcroChat is a desktop party game for Twitch. Viewers turn a set of initials into
 | --- | --- |
 | ![Private entry review with three simulated answers beside the CAR prompt](docs/images/host.png) | ![Public vote showing the numbered answers without their authors](docs/images/ballot.png) |
 
+## Updates
+
+Starting with version 1.2.0, AcroChat checks GitHub on startup. Choose **Updates** beside Help for a manual check. Download the signed update, then install and restart from the lobby when you are ready. The host can still start and rehearse offline.
+
+If you have 1.1.0 or earlier, [install the latest version once](https://github.com/JRBlaze/AcroChat/releases/latest). See [how updates work](docs/QUICK_START.md#get-updates) and [how to prepare signed releases](docs/RELEASING.md).
+
 ## Try a show
 
 1. Open **AcroChat** and choose **Rehearse offline**. This works without a Twitch account or OBS.
@@ -40,7 +46,7 @@ Build the frontend before compiling the desktop crate. Run these commands from t
 
 ```powershell
 npm run build
-node --test tests/package.test.mjs
+node --test tests/package.test.mjs tests/release.test.mjs
 npm run check
 npm run lint
 npm run coverage

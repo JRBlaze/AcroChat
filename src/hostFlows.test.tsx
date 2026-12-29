@@ -8,6 +8,8 @@ import type { State } from './control'
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
 
+vi.mock('./updateBridge', () => ({ update: () => new Promise(() => {}) }))
+
 function fixture(): State {
   return {
     public: {

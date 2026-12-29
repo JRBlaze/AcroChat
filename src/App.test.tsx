@@ -4,6 +4,7 @@ import App, { Workspace } from './App'
 import type { State } from './control'
 import { invoke } from '@tauri-apps/api/core'
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }))
+vi.mock('./updateBridge', () => ({ update: () => new Promise(() => {}) }))
 vi.mock('./overlay/Stage', () => ({ default: () => <div>Audience</div> }))
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () {

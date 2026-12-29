@@ -8,6 +8,21 @@ Download the file for your computer from [GitHub Releases](https://github.com/JR
 - **macOS 14.5 or later** — Choose the arm64 disk image for Apple silicon or x86_64 for Intel. Open it and drag AcroChat into Applications. These builds have ad hoc signatures without Developer ID or notarization. Gatekeeper may block them. An alternative is to [build locally from source](https://github.com/JRBlaze/AcroChat#build-from-source).
 - **Linux x64** — On Ubuntu 24.04 install the downloaded DEB with `sudo apt install ./AcroChat*.deb` in a folder containing only that package. On compatible RPM systems use `sudo dnf install ./AcroChat*.rpm`. Use a graphical session with GTK 3 and WebKitGTK 4.1. Twitch credential storage needs a working D-Bus Secret Service keyring.
 
+## Get updates
+
+**Upgrading from 1.1.0 or earlier** — Install 1.2.0 or a later release manually once using the download for your computer. Keep your existing profile. The updater is included from 1.2.0 onward.
+
+Each time you open AcroChat, it checks the latest stable release on GitHub in the background. The check makes a public HTTPS request without sending Twitch credentials, chat, scores or game settings. GitHub receives normal request information including your IP address. You can rehearse even if the request fails.
+
+1. In the host window, choose **Updates** beside Help. A new release changes this button to **Update available** in the lobby. Choose **Check for updates** to retry at any time.
+2. Return to the lobby, finish any pending sign-in and choose **Download update**. You can cancel the download. The app checks the file's signature and version before enabling installation.
+3. Choose **Later** to keep playing. A verified download stays in memory until you exit or install it. It never installs on a timer.
+4. Between broadcasts, choose **Update ready → Install and restart**. This briefly disconnects Twitch and the OBS source. Keep the app open during installation. Afterward, open **Updates** to check your version.
+
+Windows uses the per-user installer. Updating from the portable ZIP creates an installed copy. Open AcroChat from Start afterward, or download the next ZIP manually if you prefer to stay portable. On Mac, move the app into Applications before updating. On Linux the updater selects the original DEB or RPM format. Allow the system authorization prompt if you want to proceed.
+
+If a check or download fails, retry when your connection is stable. A verification failure stops installation. If the problem persists, use [the official release page](https://github.com/JRBlaze/AcroChat/releases/latest) to reinstall. Choose a setup file, DMG, DEB or RPM for manual installation. The `.app.tar.gz` files and `latest.json` are for the updater.
+
 ## Play your first show offline
 
 Once installed, rehearsal needs no internet, Twitch account or OBS setup.

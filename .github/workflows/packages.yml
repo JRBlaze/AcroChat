@@ -59,7 +59,7 @@ jobs:
           echo "VERSION=$(node -p "require('./package.json').version")" >> "$GITHUB_ENV"
       - name: Test frontend and packaging configuration
         run: |
-          node --test tests/package.test.mjs
+          node --test tests/package.test.mjs tests/release.test.mjs
           npm run lint
           npm run coverage
       - name: Build native packages
@@ -87,6 +87,11 @@ jobs:
           arch=$(uname -m)
           lipo "$bin" -verify_arch "$arch"
           ACROCHAT_BINARY="$bin" node --test tests/package.test.mjs
+          archive="publish/AcroChat_${VERSION}_${arch}.app.tar.gz"
+          COPYFILE_DISABLE=1 tar -czf "$archive" -C disk AcroChat.app
+          mkdir unpacked
+          tar -xzf "$archive" -C unpacked
+          codesign --verify --deep --strict unpacked/AcroChat.app
           image="publish/AcroChat_${VERSION}_${arch}.dmg"
           hdiutil create -volname AcroChat -srcfolder disk -format UDZO "$image"
           hdiutil verify "$image"

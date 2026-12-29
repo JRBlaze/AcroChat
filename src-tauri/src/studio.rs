@@ -116,6 +116,7 @@ pub struct Studio {
     link: Link,
     dirty: bool,
     pending_undo: bool,
+    installing: bool,
 }
 fn db_error(_: rusqlite::Error) -> String {
     "Could not read or save the local database. Check disk space and access to the application data folder, then retry.".into()
@@ -158,6 +159,7 @@ impl Studio {
             },
             dirty: false,
             pending_undo: false,
+            installing: false,
         };
         if studio.saved.restore
             && let Err(e) = studio.session(Request::Restore {
@@ -314,7 +316,24 @@ impl Studio {
         self.saved.prefs = prefs;
         Ok(())
     }
+    pub fn begin_update(&mut self) -> Result<(), &'static str> {
+        if self.installing
+            || self.dirty
+            || self.saved.game.phase != Phase::Lobby
+            || self.link.status == "connecting"
+        {
+            return Err("lobby");
+        }
+        self.installing = true;
+        Ok(())
+    }
+    pub fn finish_update(&mut self) {
+        self.installing = false;
+    }
     pub fn act(&mut self, action: Command, phase_id: u64) -> Result<Value, String> {
+        if self.installing && !matches!(action, Command::Tool(Tool::Hide)) {
+            return Err("AcroChat is installing an update.".into());
+        }
         self.pulse();
         let now = self.now();
         let mut undo = false;
@@ -426,6 +445,23 @@ mod tests {
     static ASSETS: Dir = include_dir::include_dir!("$CARGO_MANIFEST_DIR/icons");
     fn apply(s: &mut Studio, v: Value) -> Result<Value, String> {
         s.act(serde_json::from_value(v).unwrap(), s.saved.game.phase_id)
+    }
+    #[test]
+    fn installation_only_reserves_a_saved_idle_lobby() {
+        let mut s = Studio::new(Path::new(":memory:"), &ASSETS).unwrap();
+        s.begin_update().unwrap();
+        assert!(s.begin_update().is_err());
+        assert!(apply(&mut s, json!({"type":"start","mode":"demo"})).is_err());
+        apply(&mut s, json!({"type":"hide"})).unwrap();
+        s.finish_update();
+        s.dirty = true;
+        assert!(s.begin_update().is_err());
+        s.dirty = false;
+        s.link.status = "connecting".into();
+        assert!(s.begin_update().is_err());
+        s.link.status = "offline".into();
+        apply(&mut s, json!({"type":"start","mode":"demo"})).unwrap();
+        assert!(s.begin_update().is_err());
     }
     #[test]
     fn safety_and_recovery() {

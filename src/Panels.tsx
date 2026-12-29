@@ -13,7 +13,14 @@ import {
 import { Check, NumberBox, Select } from './Options'
 import { url, records, presets, type Stats, type State, type Run, type Request } from './control'
 export type Page =
-  'Settings' | 'OBS setup' | 'Twitch' | 'Score history' | 'Show controls' | 'How to play' | 'Activity'
+  | 'Settings'
+  | 'OBS setup'
+  | 'Twitch'
+  | 'Score history'
+  | 'Show controls'
+  | 'How to play'
+  | 'Activity'
+  | 'Updates'
 export type Tools = {
   s: State
   run: Run
