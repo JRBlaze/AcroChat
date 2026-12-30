@@ -23,6 +23,7 @@ import {
   send,
   shortcut,
   title,
+  type Snapshot,
   type State,
   type Request,
   type Run,
@@ -495,10 +496,11 @@ export default function App() {
     [network, lost] = useState(false)
   const current = useRef(0),
     busy = useRef(false)
-  function accept(s: State | null) {
+  function accept(s: Snapshot | null) {
     if (s && s.serial >= current.current) {
       current.current = s.serial
-      set(s)
+      // The first read (serial zero) and every settings change carry the full library.
+      set((previous) => ({ ...s, settings: s.settings ?? previous!.settings }))
     }
   }
   useEffect(() => {

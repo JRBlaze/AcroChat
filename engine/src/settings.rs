@@ -62,27 +62,31 @@ pub struct Settings {
 }
 impl Default for Settings {
     fn default() -> Self {
-        let packs = include_str!("packs.txt")
-            .replace("\r\n", "\n")
-            .trim()
-            .split("\n\n")
-            .map(|section| {
-                let mut lines = section.lines();
-                Pack {
-                    name: lines.next().unwrap().into(),
-                    enabled: true,
-                    pairs: lines
-                        .map(|l| {
-                            l.split('|')
-                                .map(String::from)
-                                .collect::<Vec<_>>()
-                                .try_into()
-                                .unwrap()
-                        })
-                        .collect(),
-                }
-            })
-            .collect();
+        let packs = [
+            include_str!("packs.txt").trim(),
+            include_str!("encore.txt").trim(),
+        ]
+        .join("\n\n")
+        .replace("\r\n", "\n")
+        .trim()
+        .split("\n\n")
+        .map(|section| {
+            let mut lines = section.lines();
+            Pack {
+                name: lines.next().unwrap().into(),
+                enabled: true,
+                pairs: lines
+                    .map(|l| {
+                        l.split('|')
+                            .map(String::from)
+                            .collect::<Vec<_>>()
+                            .try_into()
+                            .unwrap()
+                    })
+                    .collect(),
+            }
+        })
+        .collect();
         Self {
             preset: Preset::Show,
             target: 0,
@@ -112,7 +116,7 @@ impl Default for Settings {
             prediction: false,
             per_vote: false,
             hands_free: false,
-            bank_version: 2,
+            bank_version: 3,
             packs,
         }
     }
@@ -122,7 +126,7 @@ impl Settings {
     /// Old profiles stored the entire edited bank. Preserve their order, disabled
     /// packs, custom work, and removed originals. Never undo later removals.
     pub(crate) fn upgrade_bank(&mut self) {
-        if self.bank_version >= 2 {
+        if self.bank_version >= 3 {
             return;
         }
         let titles: std::collections::HashSet<_> =
@@ -133,7 +137,8 @@ impl Settings {
             .flat_map(|p| &p.pairs)
             .map(|q| key(&q[0]))
             .collect();
-        for p in Self::default().packs.into_iter().skip(8) {
+        let prior_count = if self.bank_version < 2 { 8 } else { 58 };
+        for p in Self::default().packs.into_iter().skip(prior_count) {
             if titles.contains(&key(&p.name))
                 || screened(&p.name, &self.blocked)
                 || p.pairs.iter().any(|q| {
@@ -144,7 +149,7 @@ impl Settings {
             }
             self.packs.push(p);
         }
-        self.bank_version = 2;
+        self.bank_version = 3;
     }
 
     pub fn validate(&self) -> Result<(), String> {
@@ -190,8 +195,8 @@ impl Settings {
         {
             return Err("Enter 3–7 allowed letters A–Z or clear the fixed prompt.".into());
         }
-        if self.packs.len() > 128 || !self.packs.iter().any(|p| p.enabled) {
-            return Err("Enable at least one pack and keep up to 128 packs.".into());
+        if self.packs.len() > 1024 || !self.packs.iter().any(|p| p.enabled) {
+            return Err("Enable at least one pack and keep up to 1024 packs.".into());
         }
         let mut titles = std::collections::HashSet::new();
         let mut prompts = std::collections::HashSet::new();
@@ -243,12 +248,12 @@ fn old_profile_adds_only_safe_new_packs_once() {
     let mut cfg: Settings = serde_json::from_value(data).unwrap();
     assert!(!cfg.auto_play && !cfg.random_packs);
     cfg.upgrade_bank();
-    assert_eq!(cfg.packs.len(), 58);
+    assert_eq!(cfg.packs.len(), 558);
     assert!(!cfg.packs[1].enabled);
     assert_eq!(cfg.write, 78);
     cfg.packs.pop();
     cfg.upgrade_bank();
-    assert_eq!(cfg.packs.len(), 57);
+    assert_eq!(cfg.packs.len(), 557);
     old.bank_version = 0;
     old.packs[1].name = "Moon colony".into();
     old.packs[2].pairs[0][0] = "Why did the tour bus stop?".into();
@@ -264,11 +269,52 @@ fn old_profile_adds_only_safe_new_packs_once() {
 }
 
 #[test]
+fn expanded_library_respects_v2_edits_removals_screening_and_limits() {
+    let mut cfg = Settings {
+        bank_version: 2,
+        ..Default::default()
+    };
+    cfg.packs.truncate(57);
+    cfg.packs[10].enabled = false;
+    cfg.packs[11].name = "My own category".into();
+    cfg.packs[12].pairs[0][0] = "Why did my keyboard explode?".into();
+    let saved = serde_json::to_value(&cfg.packs).unwrap();
+    cfg.upgrade_bank();
+    assert_eq!(cfg.packs.len(), 557);
+    assert_eq!(serde_json::to_value(&cfg.packs[..57]).unwrap(), saved);
+    cfg.packs.pop();
+    cfg.upgrade_bank();
+    assert_eq!(cfg.packs.len(), 556);
+    cfg.bank_version = 2;
+    cfg.packs.truncate(57);
+    cfg.blocked.push("fireproof".into());
+    cfg.packs[3].name = "WIZARD LAUNDROMAT".into();
+    cfg.upgrade_bank();
+    assert!(
+        !cfg.packs
+            .iter()
+            .any(|p| p.name == "Tiny dragon daycare" || p.name == "Wizard laundromat")
+    );
+    cfg.validate().unwrap();
+    cfg.packs.resize(1025, cfg.packs[0].clone());
+    assert!(cfg.validate().unwrap_err().contains("1024"));
+}
+
+#[test]
 fn pack_integrity() {
     let mut s = Settings::default();
-    assert_eq!(s.packs.len(), 58);
+    assert_eq!(s.packs.len(), 558);
     assert!(s.packs.iter().skip(8).all(|p| p.pairs.len() == 4));
-    assert_eq!(s.packs.iter().map(|p| p.pairs.len()).sum::<usize>(), 264);
+    assert_eq!(s.packs.iter().map(|p| p.pairs.len()).sum::<usize>(), 2264);
+    let mut questions = std::collections::HashSet::new();
+    for (index, pack) in s.packs.iter().enumerate() {
+        for question in pack.pairs.iter().flatten() {
+            let fresh = questions.insert(key(question));
+            if index >= 58 {
+                assert!(fresh && question.ends_with('?'), "{question}");
+            }
+        }
+    }
     s.validate().unwrap();
     s.packs[0].pairs[0][0] = "site.invalid".into();
     assert!(s.validate().is_err());

@@ -16,8 +16,15 @@ impl Store {
         Ok(Self(db))
     }
     pub fn restore<T: DeserializeOwned>(&self) -> Result<Option<T>> {
+        self.restore_row(1)
+    }
+    pub fn restore_library<T: DeserializeOwned>(&self) -> Result<T> {
+        self.restore_row(2)?
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)
+    }
+    fn restore_row<T: DeserializeOwned>(&self, id: i64) -> Result<Option<T>> {
         self.0
-            .query_row("SELECT snapshot FROM checkpoint WHERE id=1", [], |r| {
+            .query_row("SELECT snapshot FROM checkpoint WHERE id=?1", [id], |r| {
                 r.get::<_, String>(0)
             })
             .optional()?
@@ -26,23 +33,38 @@ impl Store {
     }
     // The score transaction and the recovery checkpoint move together. Only the
     // session table sees simulated people. Never persist viewer messages here.
+    #[cfg(test)]
     pub fn save(
         &mut self,
         state: &impl Serialize,
         finish: Option<(&str, &Value, bool)>,
         undo: Option<(&str, &str)>,
     ) -> Result<()> {
+        self.save_with_library(state, None, finish, undo)
+    }
+    pub fn save_with_library(
+        &mut self,
+        state: &impl Serialize,
+        library: Option<String>,
+        finish: Option<(&str, &Value, bool)>,
+        undo: Option<(&str, &str)>,
+    ) -> Result<()> {
         let snapshot = serde_json::to_string(state).map_err(|_| rusqlite::Error::InvalidQuery)?;
-        self.save_snapshot(snapshot, finish, undo)
+        self.save_snapshot(snapshot, library, finish, undo)
     }
     fn save_snapshot(
         &mut self,
         snapshot: String,
+        library: Option<String>,
         finish: Option<(&str, &Value, bool)>,
         undo: Option<(&str, &str)>,
     ) -> Result<()> {
         let tx = self.0.transaction()?;
         tx.execute("INSERT OR REPLACE INTO checkpoint VALUES(1,?1)", [snapshot])?;
+        // Row 2 changes only on a library edit or the first save after startup.
+        if let Some(packs) = library {
+            tx.execute("INSERT OR REPLACE INTO checkpoint VALUES(2,?1)", [packs])?;
+        }
         if let Some((channel, game)) = undo {
             tx.execute(
                 "DELETE FROM session WHERE channel=?1 AND game=?2",
@@ -152,6 +174,23 @@ mod failure_tests {
         let mut db = Store::open(Path::new(":memory:")).unwrap();
         db.save(&1, None, None).unwrap();
         db
+    }
+    #[test]
+    fn library_and_game_save_atomically_and_unchanged_packs_are_reused() {
+        let mut db = fixture();
+        assert!(db.restore_library::<u64>().is_err());
+        db.save_with_library(&2, Some("42".into()), None, None)
+            .unwrap();
+        db.save(&3, None, None).unwrap();
+        assert_eq!(db.restore_library::<u64>().unwrap(), 42);
+        assert!(db.restore_library::<String>().is_err());
+        db.0.execute_batch("CREATE TRIGGER fail BEFORE INSERT ON checkpoint WHEN new.id=2 BEGIN SELECT RAISE(ABORT, 'full'); END;").unwrap();
+        assert!(
+            db.save_with_library(&4, Some("100".into()), None, None)
+                .is_err()
+        );
+        assert_eq!(db.restore::<u64>().unwrap(), Some(3));
+        assert_eq!(db.restore_library::<u64>().unwrap(), 42);
     }
     #[test]
     fn checkpoint_and_archive_roll_back_as_one_unit() {

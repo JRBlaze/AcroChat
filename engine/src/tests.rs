@@ -160,6 +160,73 @@ fn automatic_void_respects_pauses() {
     }
 }
 #[test]
+fn timer_updates_do_not_repeat_the_question_bank() {
+    let g = Game::default();
+    let mut initial = g.host(0);
+    let tick = g.host_snapshot(0, false);
+    assert_eq!(initial["settings"]["packs"].as_array().unwrap().len(), 558);
+    assert!(tick.to_string().len() * 100 < initial.to_string().len());
+    initial["settings"] = serde_json::Value::Null;
+    assert_eq!(tick, initial);
+}
+
+#[test]
+fn random_visits_the_entire_expanded_library_before_repeating() {
+    let mut g = Game::default();
+    g.settings.random_packs = true;
+    let mut seen = HashSet::new();
+    for _ in 0..558 {
+        g.start(Mode::Offline, 327, 0);
+        assert!(seen.insert(g.round.category.clone()));
+    }
+    let last = g.round.category.clone();
+    g.start(Mode::Offline, 327, 0);
+    assert_ne!(g.round.category, last);
+    assert_eq!(g.offline.used.len(), 559);
+}
+
+#[test]
+fn random_rotation_survives_restarts_lobby_and_reordering() {
+    let mut g = Game::default();
+    g.settings.packs.truncate(6);
+    g.settings.packs[0].enabled = false;
+    g.start(Mode::Offline, 13, 0);
+    assert_eq!(g.phase, Poll);
+    let offered = g.settings.packs[g.round.options[1]].name.clone();
+    act(&mut g, Action::Choose { number: 1 });
+    let mut unique = HashSet::from([g.round.category.clone()]);
+    act(&mut g, Action::End);
+    act(&mut g, Action::Lobby);
+    g.settings.random_packs = true;
+    g.settings.packs.reverse();
+    let saved = serde_json::to_string(&g).unwrap();
+    let mut g: Game = serde_json::from_str(&saved).unwrap();
+    g.recover(0);
+    for _ in 0..4 {
+        g.start(Mode::Offline, 13, 0);
+        assert!(unique.insert(g.round.category.clone()));
+    }
+    assert!(unique.contains(&offered));
+    assert!(!unique.contains(&g.settings.packs[5].name));
+    assert!(g.live.played_packs.is_empty());
+    let previous = g.round.category.clone();
+    g.start(Mode::Offline, 13, 0);
+    assert_ne!(previous, g.round.category);
+    assert_eq!(g.offline.played_packs.len(), 1);
+    assert_eq!(g.offline.used.len(), 6);
+    g.settings.packs[5].enabled = true;
+    for _ in 0..5 {
+        g.start(Mode::Offline, 55, 0);
+    }
+    assert!(
+        g.offline
+            .played_packs
+            .contains(&key(&g.settings.packs[5].name))
+    );
+    g.start(Mode::Live, 55, 0);
+    assert_eq!(g.live.played_packs.len(), 1);
+}
+#[test]
 fn random_packs_obey_enabled_pool_and_reset_only_when_exhausted() {
     let mut g = Game::default();
     g.settings.random_packs = true;
@@ -555,9 +622,9 @@ fn storage_pause_delay_and_recovery() {
     assert_eq!(recovered.ledger.scores["offline-mira"].points, 8);
     timer(&mut g);
     timer(&mut g);
-    say(&mut g, "Secret", "!a Rare Trial Cat");
+    say(&mut g, "SecretWriter9107", "!a Rare Trial Cat");
     let data = serde_json::to_string(&g).unwrap();
-    assert!(!data.contains("Rare Trial") && !data.contains("Secret"));
+    assert!(!data.contains("Rare Trial") && !data.contains("SecretWriter9107"));
     let mut recovered: Game = serde_json::from_str(&data).unwrap();
     recovered.recover(0);
     assert_eq!(recovered.phase, Preview);

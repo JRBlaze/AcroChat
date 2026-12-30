@@ -41,7 +41,8 @@ export type Request =
 export type Run = (action: Request) => Promise<boolean>
 export const url = (port: number) => 'http://127.0.0.1:' + port + '/overlay'
 export const send = (action: Request, phaseId: number) => invoke<State>('act', { action, phaseId })
-export const read = (serial: number) => invoke<State | null>('snapshot', { serial })
+export type Snapshot = Omit<State, 'settings'> & { settings: Settings | null }
+export const read = (serial: number) => invoke<Snapshot | null>('snapshot', { serial })
 export const records = (period: string) => invoke<Stats[]>('records', { period })
 export const transfer = (settings: Settings, index: number | null) =>
   invoke<Pack | null>('pack_file', { settings, index })

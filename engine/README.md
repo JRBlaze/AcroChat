@@ -24,11 +24,11 @@ This crate runs the same clock, moderation, ballot, ledger and Last Word rules f
 
 The optional autoPlay rule includes screened approval, bypasses the letter hold, advances by monotonic deadlines and counts down to another show. After one extra window, one approved line gets an unscored showcase and zero approved lines skips the round. Automatic play continues through empty rounds and rematches until stopped. The two-empty-round lobby rule applies only to manual play. A channel clear still removes user text and the host hides the overlay. A chat gap keeps the current deadline, with no points or winner for an interrupted ballot. Missing finalists use standings. A void ballot respects pauses. An explicit end cancels the automatic countdown. Guided rehearsal continues to require approval.
 
-The independent randomPacks option draws from enabled, unexhausted packs, avoiding the previous pack when there is another choice. Finale story polls remain available. Free topic bypasses packs. The versioned upgrade appends new packs only to legacy libraries, retaining current indices and skipping title, setup and screening conflicts.
+The independent randomPacks option draws from enabled, unexhausted packs, using every eligible pack before repeating. Normalized titles identify played packs independently of their position. Only the selected category counts. The played set survives rematches, lobby visits and restarts. Live and offline histories are independent. A new pass avoids the previous pack when possible and keeps used setups out until the full setup pool is exhausted. Finale story polls remain available. Free topic bypasses packs. The versioned upgrade appends new packs only to legacy libraries, retaining current indices and skipping title, setup and screening conflicts.
 
 ## Pack format
 
-[The built-in bank](src/packs.txt) has 264 original triples across 58 packs. Each JSON import adds one pack. Each triple gives a setup, a follow-up and a finale question, in that order.
+The [original bank](src/packs.txt) and [expansion](src/encore.txt) contain 2,264 original triples across 558 packs. Each JSON import adds one pack. Each triple gives a setup, a follow-up and a finale question, in that order.
 
 ```json
 {
@@ -40,7 +40,7 @@ The independent randomPacks option draws from enabled, unexhausted packs, avoidi
 }
 ```
 
-Use unique pack names up to 32 characters and unique setups, with up to 90 characters per question. Keep 1–64 triples per pack, up to 128 packs, and at least one enabled. Remove links, control characters and locally blocked text. A single available pack bypasses the poll. Setup prompts stay out of the pool until the enabled bank is exhausted. Exclusion strings for initials use 2–7 letters A–Z. Fixed letters apply only to custom offline regular rounds.
+Use unique pack names up to 32 characters and unique setups, with up to 90 characters per question. Keep 1–64 triples per pack, up to 1,024 packs, and at least one enabled. Remove links, control characters and locally blocked text. A single available pack bypasses the poll. Setup prompts stay out of the pool until the enabled bank is exhausted. Exclusion strings for initials use 2–7 letters A–Z. Fixed letters apply only to custom offline regular rounds.
 
 ## Verification
 

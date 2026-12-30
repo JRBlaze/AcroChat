@@ -488,6 +488,16 @@ nav button {
 .options .line .check {
   margin-top: 32px;
 }
+.shell .pack-editor label {
+  margin: 6px 0;
+}
+.pack-editor .line > p,
+.pack-editor .line .check {
+  margin: 26px 0 6px;
+}
+.pack-editor > p {
+  margin: 12px 0 0;
+}
 table {
   width: 100%;
   border-collapse: collapse;

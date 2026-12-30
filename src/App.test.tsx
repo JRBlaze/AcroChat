@@ -73,6 +73,17 @@ test('workspace controls, keyboard and safe confirmation', async () => {
   click('Close writing')
   expect(doRun).toHaveBeenCalledWith({ type: 'close' })
 })
+test('clock snapshots retain the initial library and only update newer state', async () => {
+  const s = fixture()
+  const tick = { ...s, serial: 2, settings: null, public: { ...s.public, phase: 'writing' } }
+  vi.mocked(invoke).mockResolvedValueOnce(s).mockResolvedValueOnce(tick).mockResolvedValue(s)
+  render(<App />)
+  await ui.findByText('Start a show')
+  await ui.findByText('Close writing')
+  await waitFor(() => expect(invoke).toHaveBeenCalledWith('snapshot', { serial: 2 }))
+  expect(ui.getByText('Close writing')).toBeTruthy()
+})
+
 test('IPC failure stays visible and stale responses cannot roll back the screen', async () => {
   const s = fixture()
   vi.mocked(invoke)

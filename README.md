@@ -21,7 +21,7 @@ If you have 1.1.0 or earlier, [install the latest version once](https://github.c
 3. Close writing, advance past Last call and approve the entries. Publish the ballot and try `!vote 2` as a spectator.
 4. For a broadcast, choose **Copy OBS URL** and paste the address into an OBS Browser Source. Keep the host window private. Twitch chat is public, even while the ballot hides the writers.
 
-The library has **58 packs with 264 sets of questions**. To run a show hands-free, go to **Settings → Game**, enable **Automatic play** and **Choose a random enabled pack**, then save. Select **Play offline** to try those settings. The guided rehearsal always uses manual review. Flagged answers stay off the ballot until reviewed. Automatic shows continue through quiet rounds and Twitch interruptions. Choose **More → End match** or **Cancel rematch** to stop.
+The library has **558 packs with 2,264 sets of questions**. Find a theme by name under **Settings → Packs**. Random selection uses every eligible pack before repeating, even across rematches and restarts. To run a show hands-free, go to **Settings → Game**, enable **Automatic play** and **Choose a random enabled pack**, then save. Select **Play offline** to try those settings. The guided rehearsal always uses manual review. Flagged answers stay off the ballot until reviewed. Automatic shows continue through quiet rounds and Twitch interruptions. Choose **More → End match** or **Cancel rematch** to stop.
 
 ## Build from source
 

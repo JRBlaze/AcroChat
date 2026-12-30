@@ -164,6 +164,9 @@ struct Clock {
 struct History {
     #[serde(default)]
     last_pack: String,
+    // Normalized names survive reordering and distinguish live from rehearsal.
+    #[serde(default)]
+    played_packs: HashSet<String>,
     used: HashSet<String>,
     recent: VecDeque<String>,
     blocked: HashSet<String>,
@@ -374,8 +377,28 @@ impl Game {
                 self.begin(number, now);
                 return;
             }
-            if self.rules().random_packs && available.len() > 1 {
-                available.retain(|&i| self.settings.packs[i].name != self.history().last_pack);
+            if self.rules().random_packs {
+                let fresh: Vec<_> = available
+                    .iter()
+                    .copied()
+                    .filter(|&i| {
+                        !self
+                            .history()
+                            .played_packs
+                            .contains(&key(&self.settings.packs[i].name))
+                    })
+                    .collect();
+                if !fresh.is_empty() {
+                    available = fresh;
+                } else {
+                    // Start another pass only after exhausting eligible packs.
+                    // The independent setup history still prevents repeat questions.
+                    self.history_mut().played_packs.clear();
+                }
+                if available.len() > 1 {
+                    let last = key(&self.history().last_pack);
+                    available.retain(|&i| key(&self.settings.packs[i].name) != last);
+                }
             }
             let n = self.random() as usize % available.len();
             self.round.options.push(available.swap_remove(n));
@@ -412,9 +435,13 @@ impl Game {
                 .collect();
             self.round.category = p.name.clone();
             self.round.triple = choices[draw % choices.len()].clone();
-            let key = self.round.triple[0].clone();
-            self.history_mut().last_pack = self.round.category.clone();
-            self.history_mut().used.insert(key);
+            let setup = self.round.triple[0].clone();
+            let name = self.round.category.clone();
+            let history = self.history_mut();
+            // Count the winner of a poll too, never the other offered pack.
+            history.played_packs.insert(key(&name));
+            history.last_pack = name;
+            history.used.insert(setup);
         }
         self.prompt(now);
     }

@@ -98,7 +98,7 @@ In the lobby, open **Settings → Game**. Use **Back to lobby** first if you are
 
 - To skip routine approvals only, open **Screening** and turn on **Publish screened answers automatically**. With two approved entries, voting opens automatically. A quiet round may still require a host decision.
 - For an unattended show, enable **Automatic play** in **Game**. This includes screened publication, skips the manual letter preview and starts a cancellable rematch countdown. Your separate review, preview and rematch preferences return when you turn automatic play off. The guided **Rehearse offline** example always uses manual review.
-- To skip category polls, enable **Choose a random enabled pack** in **Game**. Turn **Free topic** off to see this option. Each pair or independent Open Mic round draws from enabled packs with unused questions. A different pack is chosen when possible. Chat can still pick the finale story.
+- To skip category polls, enable **Choose a random enabled pack** in **Game**. Turn **Free topic** off to see this option. Each pair or independent Open Mic round draws from enabled packs with unused questions. Random selection plays each eligible pack once before starting another pass. At the start of a new pass it avoids the last pack when possible. Rematches, lobby visits and restarts keep your place. Live and offline draws have separate histories. A winning category counts as played if you switch from polls to random selection. Chat can still pick the finale story.
 - Choose **Save changes**, then **Play offline** to try your settings. For a live show, use the button with your channel name. The host shows **Auto** while automation is active. The app never starts a live show from the lobby on its own.
 
 Automatic play grants one extra writing window when fewer than two entries qualify. One eligible line gets an unscored showcase. With no eligible entries, play skips to the next round. Even if nobody enters for several matches, rematches continue until you stop them. An incomplete finale uses the standings. Flagged lines stay private unless explicitly approved. Keep screening rules up to date. Automated filters can miss offensive text.
@@ -130,9 +130,11 @@ A tied vote triggers one fresh tiebreak. Another tie shares the win. Too few fin
 
 ## Edit or import question packs
 
-Open **Settings → Packs**. The built-in bank has 264 question triples in 58 packs. Each triple contains a setup, follow-up and possible finale. Choose a pack and **Preview** item to edit it. Use **New**, **Add pair**, **Enabled**, **Remove pair** or **Remove pack** as needed. Export a copy before replacing favorite questions. Choose **Save changes** to keep your edits.
+Open **Settings → Packs**. The built-in bank has 2,264 question triples in 558 packs. Use **Find a pack** to filter titles. Clearing the search keeps the selected pack. Searching does not change which packs are enabled. Each triple contains a setup, follow-up and possible finale. Choose a pack and **Preview** item to edit it. Use **New**, **Add pair**, **Enabled**, **Remove pair** or **Remove pack** as needed. Export a copy before replacing favorite questions. Choose **Save changes** to keep your edits.
 
-**Import** adds one UTF-8 `.json` pack of up to 256 KiB. **Export** writes the selected pack. Use unique pack names up to 32 characters, 1–64 triples per pack and unique setup questions. Keep each question within 90 characters and avoid links, control characters and blocked words. Keep at least one of up to 128 packs enabled. Used setups stay out of the draw until the enabled pool runs out.
+When upgrading, AcroChat adds the 500 new packs once and keeps your edits, custom packs and previous removals. It skips new packs that conflict with your blocked words, existing titles or setup questions. Your pack count may differ from a fresh installation.
+
+**Import** adds one UTF-8 `.json` pack of up to 256 KiB. **Export** writes the selected pack. Use unique pack names up to 32 characters, 1–64 triples per pack and unique setup questions. Keep each question within 90 characters and avoid links, control characters and blocked words. Keep at least one of up to 1,024 packs enabled. Used setups stay out of the draw until the enabled pool runs out.
 
 ```json
 {

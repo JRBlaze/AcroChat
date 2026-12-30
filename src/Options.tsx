@@ -102,6 +102,12 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
   const [prefs, change] = useState(s.prefs)
   const [problem, warn] = useState('')
   const [pack, choose] = useState(0)
+  const [search, filter] = useState('')
+  const matching = (query: string) =>
+    cfg.packs
+      .map((p, i) => ({ p, i }))
+      .filter(({ p }) => p.name.toLowerCase().includes(query.trim().toLowerCase()))
+  const results = matching(search)
   const [row, select] = useState(0)
   const [raw, edit] = useState({
     blocked: cfg.blocked.join(', '),
@@ -126,9 +132,11 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
   }
   const current = cfg.packs[pack]
   function replace(p: Pack) {
+    if (p.name !== current.name) filter('')
     field('packs')(cfg.packs.map((x, i) => (i === pack ? p : x)))
   }
   function add(p: Pack) {
+    filter('')
     field('packs')([...cfg.packs, p])
     choose(cfg.packs.length)
     select(0)
@@ -236,8 +244,8 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
             </div>
             {!cfg.freeTopic && cfg.randomPacks && (
               <p>
-                Skip category polls and draw a pack for each pair or Open Mic round. Chat still picks the
-                finale.
+                Skip category polls. Play each eligible pack once before repeats, even across rematches.
+                Chat still picks the finale.
               </p>
             )}
             <h3>Scoring</h3>
@@ -302,21 +310,40 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
         )}
         {section(
           'Packs',
-          <>
-            <p>
-              {cfg.packs.filter((p) => p.enabled).length} of {cfg.packs.length} packs enabled
-            </p>
+          <div className="pack-editor">
+            <div className="line wrap">
+              <label className="grow">
+                Find a pack
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => {
+                    const query = e.target.value
+                    filter(query)
+                    const hits = matching(query)
+                    if (hits.length && !hits.some(({ i }) => i === pack)) {
+                      choose(hits[0].i)
+                      select(0)
+                    }
+                  }}
+                />
+              </label>
+              <p>
+                {cfg.packs.filter((p) => p.enabled).length} of {cfg.packs.length} packs enabled
+              </p>
+            </div>
             <div className="line wrap">
               <label className="grow">
                 Question pack
                 <select
+                  disabled={!results.length}
                   value={pack}
                   onChange={(e) => {
                     choose(+e.target.value)
                     select(0)
                   }}
                 >
-                  {cfg.packs.map((p, i) => (
+                  {results.map(({ p, i }) => (
                     <option value={i} key={i}>
                       {p.name} ({p.pairs.length})
                     </option>
@@ -334,85 +361,92 @@ export function Options({ s, run, close }: { s: State; run: Run; close: () => vo
                 <ArrowDownToLine />
                 Import
               </button>
-              <button type="button" onClick={() => file(pack)}>
+              <button type="button" disabled={!results.length} onClick={() => file(pack)}>
                 <ArrowUpFromLine />
                 Export
               </button>
             </div>
-            <div className="line">
-              <label className="grow">
-                Name
-                <input
-                  value={current.name}
-                  maxLength={32}
-                  onChange={(e) => replace({ ...current, name: e.target.value })}
-                />
-              </label>
-              <Check
-                label="Enabled"
-                value={current.enabled}
-                on={(v) => replace({ ...current, enabled: v })}
-              />
-              <button
-                type="button"
-                disabled={cfg.packs.length < 2}
-                onClick={() => {
-                  field('packs')(cfg.packs.filter((_, i) => i !== pack))
-                  choose(0)
-                  select(0)
-                }}
-              >
-                <Trash2 />
-                Remove pack
-              </button>
-            </div>
-            <div className="line">
-              <label className="grow">
-                Preview
-                <select value={row} onChange={(e) => select(+e.target.value)}>
-                  {current.pairs.map((t, i) => (
-                    <option key={i} value={i}>
-                      {i + 1}. {t[0]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  replace({ ...current, pairs: [...current.pairs, ['', '', '']] })
-                  select(current.pairs.length)
-                }}
-              >
-                Add pair
-              </button>
-              <button
-                type="button"
-                disabled={current.pairs.length === 1}
-                onClick={() => {
-                  replace({ ...current, pairs: current.pairs.filter((_, i) => i !== row) })
-                  select(0)
-                }}
-              >
-                Remove pair
-              </button>
-            </div>
-            {['Setup', 'Follow-up', 'Finale'].map((label, i) => (
-              <label key={label}>
-                {label}
-                <input
-                  maxLength={90}
-                  value={current.pairs[row][i]}
-                  onChange={(e) => {
-                    const p = structuredClone(current)
-                    p.pairs[row][i] = e.target.value
-                    replace(p)
-                  }}
-                />
-              </label>
-            ))}
+            {!results.length ? (
+              <p role="status">No matching packs. Try a different name or clear the search.</p>
+            ) : (
+              <>
+                <div className="line">
+                  <label className="grow">
+                    Name
+                    <input
+                      value={current.name}
+                      maxLength={32}
+                      onChange={(e) => replace({ ...current, name: e.target.value })}
+                    />
+                  </label>
+                  <Check
+                    label="Enabled"
+                    value={current.enabled}
+                    on={(v) => replace({ ...current, enabled: v })}
+                  />
+                  <button
+                    type="button"
+                    disabled={cfg.packs.length < 2}
+                    onClick={() => {
+                      filter('')
+                      field('packs')(cfg.packs.filter((_, i) => i !== pack))
+                      choose(0)
+                      select(0)
+                    }}
+                  >
+                    <Trash2 />
+                    Remove pack
+                  </button>
+                </div>
+                <div className="line">
+                  <label className="grow">
+                    Preview
+                    <select value={row} onChange={(e) => select(+e.target.value)}>
+                      {current.pairs.map((t, i) => (
+                        <option key={i} value={i}>
+                          {i + 1}. {t[0]}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      replace({ ...current, pairs: [...current.pairs, ['', '', '']] })
+                      select(current.pairs.length)
+                    }}
+                  >
+                    Add pair
+                  </button>
+                  <button
+                    type="button"
+                    disabled={current.pairs.length === 1}
+                    onClick={() => {
+                      replace({ ...current, pairs: current.pairs.filter((_, i) => i !== row) })
+                      select(0)
+                    }}
+                  >
+                    Remove pair
+                  </button>
+                </div>
+                {['Setup', 'Follow-up', 'Finale'].map((label, i) => (
+                  <label key={label}>
+                    {label}
+                    <input
+                      maxLength={90}
+                      value={current.pairs[row][i]}
+                      onChange={(e) => {
+                        const p = structuredClone(current)
+                        p.pairs[row][i] = e.target.value
+                        replace(p)
+                      }}
+                    />
+                  </label>
+                ))}
+              </>
+            )}
             <p>Import adds a JSON pack. Save changes to keep edits and removals.</p>
-          </>,
+          </div>,
         )}
         {section(
           'Appearance',

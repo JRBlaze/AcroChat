@@ -1,6 +1,6 @@
 [package]
 name = "acrochat"
-version = "1.2.1"
+version = "1.3.0"
 authors = ["JRBlaze <40746670+JRBlaze@users.noreply.github.com>"]
 publish = false
 description = "Host AcroChat shows for Twitch"

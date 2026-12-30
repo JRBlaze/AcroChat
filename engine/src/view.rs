@@ -111,6 +111,10 @@ impl Game {
         })
     }
     pub fn host(&self, now: u64) -> Value {
+        self.host_snapshot(now, true)
+    }
+    /// Once the host has the current library, omit it on subsequent timer ticks.
+    pub fn host_snapshot(&self, now: u64, include_settings: bool) -> Value {
         let mut ordered = self.ordered();
         let qualifying = ordered
             .iter()
@@ -134,7 +138,7 @@ impl Game {
      let likely=if matches!(self.phase,Voting|Results){number!=0}else{n<featured};
      json!({"id":e.line.message,"text":e.line.text,"name":e.line.name,"number":number,"status":e.status,"likely":likely})
    }).collect();
-        json!({"public":self.public(now),"mode":self.mode,"settings":self.settings,"matchId":self.match_id,
+        json!({"public":self.public(now),"mode":self.mode,"settings":include_settings.then_some(&self.settings),"matchId":self.match_id,
    "entries":entries,"qualifying":qualifying,"featured":featured,"approved":self.approved(),
    "preview":self.round.letters,"log":self.log,"canUndo":self.undo.is_some(),"canExtend":self.can_extend(),
    "scores":self.standing(true),"recap":self.recap()})

@@ -111,6 +111,8 @@ pub struct Studio {
     listener: Option<Listener>,
     assets: &'static Dir<'static>,
     serial: u64,
+    settings_serial: u64,
+    library_dirty: bool,
     last_tick: u64,
     revision: u64,
     last_counts: (usize, usize),
@@ -137,6 +139,11 @@ impl Studio {
             .restore::<Saved>()
             .map_err(db_error)?
             .unwrap_or_default();
+        // Prior releases stored all packs inline. New checkpoints keep a separate
+        // row in the same transaction, leaving an empty vector as its reference.
+        if saved.game.settings.packs.is_empty() {
+            saved.game.settings.packs = store.restore_library().map_err(db_error)?;
+        }
         saved.game.recover(0);
         let feed = Feed::new(String::new());
         let mut studio = Self {
@@ -151,6 +158,8 @@ impl Studio {
             listener: None,
             assets,
             serial: 0,
+            settings_serial: 1,
+            library_dirty: true,
             last_tick: 0,
             revision: 0,
             last_counts: (0, 0),
@@ -220,31 +229,36 @@ impl Studio {
         let mut remove = None;
         let state;
         if self.saved.game.phase == Phase::Recap {
-            state = self.saved.game.host(self.now());
+            state = self.saved.game.host_snapshot(self.now(), false);
             if state["public"]["practice"] == false && state["matchId"] != self.saved.finished {
                 self.saved.finished = state["matchId"].as_str().unwrap().into();
                 finish = Some((channel.as_str(), &state, self.saved.prefs.history))
             }
         } else if self.pending_undo && !self.saved.finished.is_empty() {
             let id = self.saved.finished.clone();
-            if self.saved.game.host(self.now())["matchId"] == id {
+            if self.saved.game.host_snapshot(self.now(), false)["matchId"] == id {
                 remove = Some((channel.as_str(), id));
                 self.saved.finished.clear();
             }
         }
         self.dirty = true;
+        let packs = std::mem::take(&mut self.saved.game.settings.packs);
         let saved = self
             .store
-            .save(
+            .save_with_library(
                 &self.saved,
+                self.library_dirty
+                    .then(|| serde_json::to_string(&packs).unwrap()),
                 finish,
                 remove.as_ref().map(|(c, id)| (*c, id.as_str())),
             )
             .map_err(db_error);
+        self.saved.game.settings.packs = packs;
         if let Err(e) = saved {
             self.saved.finished = previous;
             return Err(e);
         }
+        self.library_dirty = false;
         self.dirty = false;
         self.pending_undo = false;
         self.revision = self.saved.game.revision;
@@ -281,7 +295,10 @@ impl Studio {
         if serial == self.serial {
             return None;
         }
-        let mut v = self.saved.game.host(self.now());
+        let mut v = self
+            .saved
+            .game
+            .host_snapshot(self.now(), serial < self.settings_serial);
         if self.saved.game.phase == Phase::Lobby && self.link.status == "ready" {
             v["mode"] = json!("live");
         }
@@ -347,6 +364,10 @@ impl Studio {
         {
             return Err("Retry saving the show before continuing.".into());
         }
+        let configuring = matches!(
+            &action,
+            Command::Game(Action::Configure { .. }) | Command::Tool(Tool::Save { .. })
+        );
         match action {
             Command::Game(a) => {
                 if phase_id != self.saved.game.phase_id {
@@ -409,6 +430,10 @@ impl Studio {
             },
         }
         self.broadcast();
+        if configuring {
+            self.settings_serial = self.serial;
+            self.library_dirty = true;
+        }
         if let Err(e) = self.commit(undo) {
             self.issue = e.clone();
             self.saved.game.pause_for_storage(now);
@@ -495,6 +520,49 @@ mod tests {
         assert_eq!(s.records("session").unwrap(), json!([]));
         drop(s);
         std::fs::remove_file(temp).unwrap();
+    }
+    #[test]
+    fn settings_reach_new_or_outdated_hosts_and_survive_a_legacy_upgrade() {
+        let path = std::env::temp_dir().join(format!("acro-upgrade-{}.sqlite", std::process::id()));
+        let mut legacy = Saved::default();
+        legacy.game.settings.bank_version = 2;
+        legacy.game.settings.packs.truncate(58);
+        legacy.game.settings.packs[0].name = "Personal pack".into();
+        Store::open(&path)
+            .unwrap()
+            .save(&legacy, None, None)
+            .unwrap();
+        let mut s = Studio::new(&path, &ASSETS).unwrap();
+        let initial = s.read(0).unwrap();
+        assert_eq!(initial["settings"]["packs"].as_array().unwrap().len(), 558);
+        let serial = s.serial;
+        s.broadcast();
+        assert!(s.read(serial).unwrap()["settings"].is_null());
+        let mut settings = initial["settings"].clone();
+        settings["packs"][557]["enabled"] = json!(false);
+        apply(&mut s, json!({"type":"configure", "settings":settings})).unwrap();
+        let changed = s.serial;
+        s.broadcast();
+        assert_eq!(s.read(serial).unwrap()["settings"], settings);
+        assert!(s.read(changed).unwrap()["settings"].is_null());
+        apply(&mut s, json!({"type":"hide"})).unwrap();
+        let state = s.store.restore::<Saved>().unwrap().unwrap();
+        assert!(state.game.settings.packs.is_empty());
+        drop(s);
+        let restored = Studio::new(&path, &ASSETS).unwrap();
+        assert_eq!(restored.read(0).unwrap()["settings"], settings);
+        assert_eq!(restored.saved.game.settings.packs[0].name, "Personal pack");
+        drop(restored);
+        // A damaged library must not be replaced with defaults and saved over.
+        let db = rusqlite::Connection::open(&path).unwrap();
+        db.execute_batch("UPDATE checkpoint SET snapshot='broken' WHERE id=2")
+            .unwrap();
+        assert!(Studio::new(&path, &ASSETS).is_err());
+        db.execute_batch("DELETE FROM checkpoint WHERE id=2")
+            .unwrap();
+        assert!(Studio::new(&path, &ASSETS).is_err());
+        drop(db);
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn automatic_rematch_keeps_the_countdown_current() {

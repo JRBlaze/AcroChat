@@ -74,7 +74,7 @@ function fixture(): State {
       handsFree: false,
       autoPlay: false,
       randomPacks: false,
-      bankVersion: 2,
+      bankVersion: 3,
       packs: [{ name: 'Pets', enabled: true, pairs: [['Why?', 'When?', 'How?']] }],
     },
     mode: 'offline',
@@ -403,6 +403,37 @@ test('phase controls, confirmations, outcome breakdown and the one-finalist fall
   host.rerender(view())
   await press('Use standings')
   expect(doRun).toHaveBeenLastCalledWith({ type: 'skip' })
+})
+
+test('pack search retains the original index, recovers from no results and clears on edits', () => {
+  const { s, run } = tools()
+  s.settings.packs.push({
+    name: 'Midnight moon market',
+    enabled: false,
+    pairs: [['Moon?', 'Why?', 'How?']],
+  })
+  render(<Options s={s} run={run} close={vi.fn()} />)
+  click('Packs')
+  const query = (value: string) =>
+    fireEvent.change(screen.getByLabelText('Find a pack'), { target: { value } })
+  query('  MooN ')
+  expect(screen.getByLabelText('Question pack')).toHaveProperty('value', '1')
+  expect(screen.getByLabelText('Setup')).toHaveProperty('value', 'Moon?')
+  query('no results')
+  expect(screen.getByText(/No matching packs/)).toBeTruthy()
+  expect(button('Export')).toHaveProperty('disabled', true)
+  expect(screen.queryByLabelText('Setup')).toBeNull()
+  query('')
+  expect(screen.getByLabelText('Name')).toHaveProperty('value', 'Midnight moon market')
+  query('moon')
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'A new name' } })
+  expect(screen.getByLabelText('Find a pack')).toHaveProperty('value', '')
+  query('pets')
+  expect(screen.getByLabelText('Setup')).toHaveProperty('value', 'Why?')
+  query('absent')
+  click('New')
+  expect(screen.getByLabelText('Name')).toHaveProperty('value', 'New pack')
+  expect(run).not.toHaveBeenCalled()
 })
 
 test('the first invalid field brings back its settings tab, and canceling import preserves the pack', async () => {

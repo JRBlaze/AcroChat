@@ -106,8 +106,17 @@ try {
   const pack = resolve(profile, 'test-pack.json')
   await click('Export')
   native('choose', pack)
-  await pause(500)
-  const custom = JSON.parse(readFileSync(pack, 'utf8'))
+  // A native picker can close before the validated export reaches disk.
+  let custom
+  for (let i = 0; i < 100 && !custom; i++) {
+    await pause(100)
+    try {
+      custom = JSON.parse(readFileSync(pack, 'utf8'))
+    } catch (error) {
+      if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error
+    }
+  }
+  assert(custom, 'The pack export did not finish')
   assert.equal(custom.pairs.length, 8)
   writeFileSync(
     pack,
@@ -234,9 +243,20 @@ try {
   await click('Screening')
   await capture('auto-screening', false)
   await click('Packs')
-  await page.getByText('58 of 58 packs enabled').waitFor()
-  await page.getByLabel('Question pack').selectOption('57')
+  await page.getByText('558 of 558 packs enabled').waitFor()
+  const search = page.getByLabel('Find a pack')
+  await search.fill('No such theme')
+  await page.getByText(/No matching packs/).waitFor()
+  assert(await page.getByRole('button', { name: 'Export' }).isDisabled())
+  await search.fill('midnight moon')
+  assert.equal(await page.getByLabel('Question pack').inputValue(), '557')
+  await search.clear()
+  await page.getByLabel('Question pack').selectOption('557')
   await capture('new-pack', false)
+  assert(await page.getByLabel('Finale', { exact: true }).evaluate((field) =>
+    field.getBoundingClientRect().bottom <= document.querySelector('dialog footer').getBoundingClientRect().top
+  ))
+  await audit(page, 'host-packs')
   await click('Timing')
   for (const [name, value] of Object.entries({
     Reveal: 1,
