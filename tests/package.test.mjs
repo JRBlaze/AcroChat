@@ -39,6 +39,9 @@ test('each platform ships the same version, icons, font license and instructions
   assert.equal(updater.requireSignedVersion, true)
   assert.ok(!updater.allowDowngrades)
   assert.match(Buffer.from(updater.pubkey, 'base64').toString(), /minisign public key/)
+  // Each Mac package must run on the architecture published in the update feed.
+  assert.match(workflow, /os: macos-26\s+target: macOS-arm64/)
+  assert.match(workflow, /os: macos-15-intel\s+target: macOS-x64/)
   assert.ok(workflow.includes('codesign --verify --deep --strict unpacked/AcroChat.app'))
   assert.ok(workflow.includes('contents: read'))
   assert.ok(!workflow.includes('contents: write'))
